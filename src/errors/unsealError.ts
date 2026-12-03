@@ -1,3 +1,4 @@
+import { Buffer } from 'buffer'
 import { DecryptionKey } from '../sealedResults'
 
 /**
@@ -5,9 +6,25 @@ import { DecryptionKey } from '../sealedResults'
  * not thrown from {@link unsealEventsResponse}.
  */
 export class UnsealError extends Error {
+  /**
+   * @deprecated No longer contains raw key bytes. Use {@link keyIndex} and {@link algorithm} instead.
+   */
+  declare readonly key: DecryptionKey
+
+  /**
+   * Decryption algorithm configured for the failed key.
+   */
+  readonly algorithm: DecryptionKey['algorithm']
+
+  /**
+   * @param key - Decryption key entry that failed (only its algorithm is retained; raw key bytes are not stored).
+   * @param error - Underlying decryption or decompression error.
+   * @param keyIndex - 0-based index of the failed key in the `decryptionKeys` array.
+   */
   constructor(
-    readonly key: DecryptionKey,
-    readonly error?: Error
+    key: DecryptionKey,
+    readonly error?: Error,
+    readonly keyIndex?: number
   ) {
     let msg = `Unable to decrypt sealed data`
 
@@ -17,6 +34,11 @@ export class UnsealError extends Error {
 
     super(msg, { cause: error })
     this.name = 'UnsealError'
+    this.algorithm = key.algorithm
+    Object.defineProperty(this, 'key', {
+      value: { key: Buffer.alloc(0), algorithm: key.algorithm },
+      enumerable: false,
+    })
   }
 }
 

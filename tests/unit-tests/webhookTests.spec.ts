@@ -1,5 +1,5 @@
 import crypto from 'crypto'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isValidWebhookSignature } from '../../src'
 
 const secret = 'secret'
@@ -8,6 +8,9 @@ const data = Buffer.from('data')
 const validHeader = 'v1=1b2c16b75bd2a870c114153ccda5bcfca63314bc722fa160d690de133ccbb9db'
 
 describe('Is valid webhook signature', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
   it('with valid signature', () => {
     expect(isValidWebhookSignature({ header: validHeader, data: data, secret: secret })).toEqual(true)
   })
@@ -26,6 +29,14 @@ describe('Is valid webhook signature', () => {
 
   it('with empty secret', () => {
     expect(isValidWebhookSignature({ header: validHeader, data: data, secret: '' })).toEqual(false)
+  })
+
+  it('rejects a signature computed with an empty secret', () => {
+    const createHmac = vi.spyOn(crypto, 'createHmac')
+    // HMAC-SHA256("data", "")
+    const emptySecretHeader = 'v1=e528c4d99e6177f5841f712a143b90843299a4aa181a06501422d9ca862bd2a5'
+    expect(isValidWebhookSignature({ header: emptySecretHeader, data, secret: '' })).toEqual(false)
+    expect(createHmac).not.toHaveBeenCalled()
   })
 
   it('with empty data', () => {
@@ -57,5 +68,19 @@ describe('Is valid webhook signature', () => {
   it('with multibyte signature of the same string length', () => {
     const header = `v1=${'é'.repeat(64)}`
     expect(isValidWebhookSignature({ header, data, secret })).toEqual(false)
+  })
+
+  it('computes HMAC at most once across multiple v1 entries', () => {
+    const createHmac = vi.spyOn(crypto, 'createHmac')
+    const header = `v1=${'0'.repeat(64)},v1=${'1'.repeat(64)},${validHeader}`
+    expect(isValidWebhookSignature({ header, data, secret })).toEqual(true)
+    expect(createHmac).toHaveBeenCalledOnce()
+  })
+
+  it('skips HMAC computation when no entry is a well-formed 64-byte v1 signature', () => {
+    const createHmac = vi.spyOn(crypto, 'createHmac')
+    const header = `v1=a,v1=invalid,v1=${'é'.repeat(64)},v2=${'0'.repeat(64)},${validHeader}=extra`
+    expect(isValidWebhookSignature({ header, data, secret })).toEqual(false)
+    expect(createHmac).not.toHaveBeenCalled()
   })
 })
