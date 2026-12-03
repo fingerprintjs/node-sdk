@@ -1,18 +1,7 @@
 import crypto from 'crypto'
 
-function isValidHmacSignature(signature: string | undefined, data: Buffer, secret: string) {
-  if (signature === undefined) {
-    return false
-  }
-  const received = Buffer.from(signature)
-  const expected = Buffer.from(crypto.createHmac('sha256', secret).update(data).digest('hex'))
-  // timingSafeEqual throws on buffers of different lengths. Compare byte lengths, not string
-  // lengths, because a multibyte character makes the buffer longer than the string.
-  if (received.length !== expected.length) {
-    return false
-  }
-  return crypto.timingSafeEqual(received, expected)
-}
+const SIGNATURE_VERSION = 'v1'
+const SIGNATURE_HEX_LENGTH = 64
 
 export interface IsValidWebhookSignatureParams {
   /**
@@ -49,6 +38,20 @@ export interface IsValidWebhookSignatureParams {
  *     const header = request.headers.get("fpjs-event-signature");
  *     const data = Buffer.from(await request.arrayBuffer());
  *
+ *     if (!secret) {
+ *       return Response.json(
+ *         { message: "Secret is not set." },
+ *         { status: 500 },
+ *       );
+ *     }
+ *
+ *     if (!header) {
+ *       return Response.json(
+ *         { message: "fpjs-event-signature header not found." },
+ *         { status: 400 },
+ *       );
+ *     }
+ *
  *     if (!isValidWebhookSignature({ header, data, secret })) {
  *       return Response.json(
  *         { message: "Webhook signature is invalid." },
@@ -66,10 +69,32 @@ export interface IsValidWebhookSignatureParams {
 export function isValidWebhookSignature(params: IsValidWebhookSignatureParams): boolean {
   const { header, data, secret } = params
 
+  if (typeof secret !== 'string' || secret.length === 0 || typeof header !== 'string' || header.length === 0) {
+    return false
+  }
+
+  let expected: Buffer | undefined
   const signatures = header.split(',')
   for (const signature of signatures) {
-    const [version, hash] = signature.split('=')
-    if (version === 'v1' && isValidHmacSignature(hash, data, secret)) {
+    const parts = signature.split('=')
+    if (parts.length !== 2) {
+      continue
+    }
+    const [version, hash] = parts
+    if (version !== SIGNATURE_VERSION || hash.length !== SIGNATURE_HEX_LENGTH) {
+      continue
+    }
+
+    const received = Buffer.from(hash)
+    // timingSafeEqual throws on buffers of different lengths. Compare byte lengths, not string
+    // lengths, because a multibyte character makes the buffer longer than the string.
+    if (received.length !== SIGNATURE_HEX_LENGTH) {
+      continue
+    }
+
+    expected ??= Buffer.from(crypto.createHmac('sha256', secret).update(data).digest('hex'))
+
+    if (crypto.timingSafeEqual(received, expected)) {
       return true
     }
   }

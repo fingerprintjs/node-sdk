@@ -1,3 +1,4 @@
+import util from 'util'
 import { describe, expect, it } from 'vitest'
 import {
   DecryptionAlgorithm,
@@ -133,14 +134,15 @@ describe('Unseal event response', () => {
     throw new Error('Expected error to be thrown')
   })
 
-  it('throws error if all decryption keys are invalid', async () => {
+  it('throws error if all decryption keys are invalid without leaking key material', async () => {
+    const secondKey = Buffer.from('aW52YWxpZA==', 'base64')
     const keys = [
       {
         key: invalidKey,
         algorithm: DecryptionAlgorithm.Aes256Gcm,
       },
       {
-        key: Buffer.from('aW52YWxpZA==', 'base64'),
+        key: secondKey,
         algorithm: DecryptionAlgorithm.Aes256Gcm,
       },
     ]
@@ -151,7 +153,23 @@ describe('Unseal event response', () => {
     const { errors } = error as UnsealAggregateError
     expect(errors).toHaveLength(keys.length)
     expect(errors.every((e) => e instanceof UnsealError)).toBe(true)
-    expect(errors.map((e) => e.key)).toEqual(keys)
+    expect(errors.map((e) => e.keyIndex)).toEqual([0, 1])
+    expect(errors.map((e) => e.algorithm)).toEqual([DecryptionAlgorithm.Aes256Gcm, DecryptionAlgorithm.Aes256Gcm])
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- verify deprecated key is redacted
+    expect(errors.every((e) => e.key.key.length === 0 && e.key.algorithm === DecryptionAlgorithm.Aes256Gcm)).toBe(true)
+    expect(errors.every((e) => !Object.keys(e).includes('key'))).toBe(true)
+
+    const serialized = JSON.stringify(error)
+    const inspected = util.inspect(error, { depth: null, showHidden: true })
+    const stringified = (error as Error).toString()
+
+    for (const rawKey of [invalidKey, secondKey]) {
+      for (const repr of [rawKey.toString('base64'), rawKey.toString('hex'), JSON.stringify([...rawKey])]) {
+        expect(serialized).not.toContain(repr)
+        expect(inspected).not.toContain(repr)
+        expect(stringified).not.toContain(repr)
+      }
+    }
   })
 
   it('throws if data is empty', async () => {
@@ -171,30 +189,35 @@ describe('Unseal event response', () => {
     ).rejects.toThrow('Invalid sealed data header')
   })
 
-  it('throws if nonce is not correct', async () => {
-    const invalidData = Buffer.from([0x9e, 0x85, 0xdc, 0xed, 0xaa, 0xbb, 0xcc])
+  it.each([7, 8, 12, 15, 16, 31])('rejects %i-byte payload shorter than header + nonce + auth tag', async (length) => {
+    const header = Buffer.from([0x9e, 0x85, 0xdc, 0xed])
+    const invalidData = Buffer.concat([header, Buffer.alloc(length - header.length, 0xaa)])
 
-    try {
-      await unsealEventsResponse(
-        invalidData,
+    const error = await unsealEventsResponse(invalidData, [
+      {
+        key: validKey,
+        algorithm: DecryptionAlgorithm.Aes256Gcm,
+      },
+    ]).catch((e: unknown) => e)
 
-        [
-          {
-            key: validKey,
-            algorithm: DecryptionAlgorithm.Aes256Gcm,
-          },
-        ]
-      )
-    } catch (e) {
-      expect(e).toBeInstanceOf(UnsealAggregateError)
+    expect(error).toBeInstanceOf(UnsealAggregateError)
+    expect((error as Error).toString()).toBe('UnsealError: Unable to decrypt sealed data: Sealed data is too short')
+  })
 
-      expect((e as Error).toString()).toMatchInlineSnapshot(
-        `"UnsealError: Unable to decrypt sealed data: Invalid authentication tag length: 7"`
-      )
+  it('passes 32-byte minimum-length payload to GCM authentication', async () => {
+    const header = Buffer.from([0x9e, 0x85, 0xdc, 0xed])
+    const minLengthData = Buffer.concat([header, Buffer.alloc(28, 0xaa)])
 
-      return
-    }
+    const error = await unsealEventsResponse(minLengthData, [
+      {
+        key: validKey,
+        algorithm: DecryptionAlgorithm.Aes256Gcm,
+      },
+    ]).catch((e: unknown) => e)
 
-    throw new Error('Expected error to be thrown')
+    expect(error).toBeInstanceOf(UnsealAggregateError)
+    expect((error as Error).toString()).toBe(
+      'UnsealError: Unable to decrypt sealed data: Unsupported state or unable to authenticate data'
+    )
   })
 })
