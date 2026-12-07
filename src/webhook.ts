@@ -3,6 +3,25 @@ import crypto from 'crypto'
 const SIGNATURE_VERSION = 'v1'
 const SIGNATURE_HEX_LENGTH = 64
 
+function computeHmacSignature(data: Buffer, secret: string): Buffer {
+  return Buffer.from(crypto.createHmac('sha256', secret).update(data).digest('hex'))
+}
+
+function parseV1Signature(entry: string): Buffer | undefined {
+  const parts = entry.split('=')
+  if (parts.length !== 2) {
+    return undefined
+  }
+  const [version, hash] = parts
+  if (version !== SIGNATURE_VERSION || hash.length !== SIGNATURE_HEX_LENGTH) {
+    return undefined
+  }
+  const received = Buffer.from(hash)
+  // timingSafeEqual throws on buffers of different lengths. Compare byte lengths, not string
+  // lengths, because a multibyte character makes the buffer longer than the string.
+  return received.length === SIGNATURE_HEX_LENGTH ? received : undefined
+}
+
 export interface IsValidWebhookSignatureParams {
   /**
    * The value of the "fpjs-event-signature" header.
@@ -74,26 +93,13 @@ export function isValidWebhookSignature(params: IsValidWebhookSignatureParams): 
   }
 
   let expected: Buffer | undefined
-  const signatures = header.split(',')
-  for (const signature of signatures) {
-    const parts = signature.split('=')
-    if (parts.length !== 2) {
-      continue
-    }
-    const [version, hash] = parts
-    if (version !== SIGNATURE_VERSION || hash.length !== SIGNATURE_HEX_LENGTH) {
+  for (const entry of header.split(',')) {
+    const received = parseV1Signature(entry)
+    if (received === undefined) {
       continue
     }
 
-    const received = Buffer.from(hash)
-    // timingSafeEqual throws on buffers of different lengths. Compare byte lengths, not string
-    // lengths, because a multibyte character makes the buffer longer than the string.
-    if (received.length !== SIGNATURE_HEX_LENGTH) {
-      continue
-    }
-
-    expected ??= Buffer.from(crypto.createHmac('sha256', secret).update(data).digest('hex'))
-
+    expected ??= computeHmacSignature(data, secret)
     if (crypto.timingSafeEqual(received, expected)) {
       return true
     }
