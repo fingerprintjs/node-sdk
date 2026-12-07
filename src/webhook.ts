@@ -7,8 +7,8 @@ function computeHmacSignature(data: Buffer, secret: string): Buffer {
   return Buffer.from(crypto.createHmac('sha256', secret).update(data).digest('hex'))
 }
 
-function parseV1Signature(entry: string): Buffer | undefined {
-  const parts = entry.split('=')
+function parseV1Signature(signature: string): Buffer | undefined {
+  const parts = signature.split('=')
   if (parts.length !== 2) {
     return undefined
   }
@@ -93,8 +93,8 @@ export function isValidWebhookSignature(params: IsValidWebhookSignatureParams): 
   }
 
   let expected: Buffer | undefined
-  for (const entry of header.split(',')) {
-    const received = parseV1Signature(entry)
+  for (const signature of header.split(',')) {
+    const received = parseV1Signature(signature)
     if (received === undefined) {
       continue
     }
