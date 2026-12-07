@@ -47,6 +47,7 @@ export interface IsValidWebhookSignatureParams {
  * @param {string} params.secret - The secret key used to sign the request.
  *
  * @return {boolean} true if the signature is valid, false otherwise.
+ * @throws {Error} When `secret` is empty.
  *
  * @example
  * ```javascript
@@ -88,7 +89,10 @@ export interface IsValidWebhookSignatureParams {
 export function isValidWebhookSignature(params: IsValidWebhookSignatureParams): boolean {
   const { header, data, secret } = params
 
-  if (typeof secret !== 'string' || secret.length === 0 || typeof header !== 'string' || header.length === 0) {
+  if (typeof secret !== 'string' || secret.length === 0) {
+    throw new Error('Webhook secret must not be empty')
+  }
+  if (typeof header !== 'string' || header.length === 0) {
     return false
   }
 

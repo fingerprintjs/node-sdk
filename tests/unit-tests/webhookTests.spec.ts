@@ -27,15 +27,19 @@ describe('Is valid webhook signature', () => {
     expect(isValidWebhookSignature({ header: '', data: data, secret: secret })).toEqual(false)
   })
 
-  it('with empty secret', () => {
-    expect(isValidWebhookSignature({ header: validHeader, data: data, secret: '' })).toEqual(false)
+  it('throws with empty secret', () => {
+    expect(() => isValidWebhookSignature({ header: validHeader, data: data, secret: '' })).toThrow(
+      'Webhook secret must not be empty'
+    )
   })
 
-  it('rejects a signature computed with an empty secret', () => {
+  it('throws on a signature computed with an empty secret', () => {
     const createHmac = vi.spyOn(crypto, 'createHmac')
     // HMAC-SHA256("data", "")
     const emptySecretHeader = 'v1=e528c4d99e6177f5841f712a143b90843299a4aa181a06501422d9ca862bd2a5'
-    expect(isValidWebhookSignature({ header: emptySecretHeader, data, secret: '' })).toEqual(false)
+    expect(() => isValidWebhookSignature({ header: emptySecretHeader, data, secret: '' })).toThrow(
+      'Webhook secret must not be empty'
+    )
     expect(createHmac).not.toHaveBeenCalled()
   })
 
