@@ -18,6 +18,9 @@ export interface DecryptionKey {
 }
 
 const SEALED_HEADER = Buffer.from([0x9e, 0x85, 0xdc, 0xed])
+const AES_256_GCM_NONCE_LENGTH = 12
+const AES_256_GCM_AUTH_TAG_LENGTH = 16
+const AES_256_GCM_MIN_SEALED_LENGTH = SEALED_HEADER.length + AES_256_GCM_NONCE_LENGTH + AES_256_GCM_AUTH_TAG_LENGTH
 
 function isEventResponse(data: unknown): data is Event {
   return typeof data === 'object' && data !== null && 'event_id' in data && 'timestamp' in data
@@ -59,7 +62,7 @@ export async function unseal(sealedData: Buffer, decryptionKeys: DecryptionKey[]
 
   const errors = new UnsealAggregateError([])
 
-  for (const decryptionKey of decryptionKeys) {
+  for (const [keyIndex, decryptionKey] of decryptionKeys.entries()) {
     switch (decryptionKey.algorithm) {
       // Both cases are the same runtime value, but `algorithm` accepts the enum member and the
       // string literal as distinct types, so switch-exhaustiveness-check requires matching both.
@@ -68,7 +71,7 @@ export async function unseal(sealedData: Buffer, decryptionKeys: DecryptionKey[]
         try {
           return await unsealAes256Gcm(sealedData, decryptionKey.key)
         } catch (e) {
-          errors.addError(new UnsealError(decryptionKey, toError(e)))
+          errors.addError(new UnsealError(decryptionKey, toError(e), keyIndex))
           continue
         }
 
@@ -81,15 +84,17 @@ export async function unseal(sealedData: Buffer, decryptionKeys: DecryptionKey[]
 }
 
 async function unsealAes256Gcm(sealedData: Buffer, decryptionKey: Buffer) {
-  const nonceLength = 12
-  const nonce = sealedData.subarray(SEALED_HEADER.length, SEALED_HEADER.length + nonceLength)
+  if (sealedData.length < AES_256_GCM_MIN_SEALED_LENGTH) {
+    throw new Error('Sealed data is too short')
+  }
 
-  const authTagLength = 16
-  const authTag = sealedData.subarray(-authTagLength)
+  const nonce = sealedData.subarray(SEALED_HEADER.length, SEALED_HEADER.length + AES_256_GCM_NONCE_LENGTH)
+  const authTag = sealedData.subarray(-AES_256_GCM_AUTH_TAG_LENGTH)
+  const ciphertext = sealedData.subarray(SEALED_HEADER.length + AES_256_GCM_NONCE_LENGTH, -AES_256_GCM_AUTH_TAG_LENGTH)
 
-  const ciphertext = sealedData.subarray(SEALED_HEADER.length + nonceLength, -authTagLength)
-
-  const decipher = createDecipheriv('aes-256-gcm', decryptionKey, nonce).setAuthTag(authTag)
+  const decipher = createDecipheriv('aes-256-gcm', decryptionKey, nonce, {
+    authTagLength: AES_256_GCM_AUTH_TAG_LENGTH,
+  }).setAuthTag(authTag)
   const compressed = Buffer.concat([decipher.update(ciphertext), decipher.final()])
 
   const payload = await asyncInflateRaw(compressed)

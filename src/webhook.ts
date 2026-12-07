@@ -1,17 +1,25 @@
 import crypto from 'crypto'
 
-function isValidHmacSignature(signature: string | undefined, data: Buffer, secret: string) {
-  if (signature === undefined) {
-    return false
+const SIGNATURE_VERSION = 'v1'
+const SIGNATURE_HEX_LENGTH = 64
+
+function computeHmacSignature(data: Buffer, secret: string): Buffer {
+  return Buffer.from(crypto.createHmac('sha256', secret).update(data).digest('hex'))
+}
+
+function parseV1Signature(signature: string): Buffer | undefined {
+  const parts = signature.split('=')
+  if (parts.length !== 2) {
+    return undefined
   }
-  const received = Buffer.from(signature)
-  const expected = Buffer.from(crypto.createHmac('sha256', secret).update(data).digest('hex'))
+  const [version, hash] = parts
+  if (version !== SIGNATURE_VERSION || hash.length !== SIGNATURE_HEX_LENGTH) {
+    return undefined
+  }
+  const received = Buffer.from(hash)
   // timingSafeEqual throws on buffers of different lengths. Compare byte lengths, not string
   // lengths, because a multibyte character makes the buffer longer than the string.
-  if (received.length !== expected.length) {
-    return false
-  }
-  return crypto.timingSafeEqual(received, expected)
+  return received.length === SIGNATURE_HEX_LENGTH ? received : undefined
 }
 
 export interface IsValidWebhookSignatureParams {
@@ -39,6 +47,7 @@ export interface IsValidWebhookSignatureParams {
  * @param {string} params.secret - The secret key used to sign the request.
  *
  * @return {boolean} true if the signature is valid, false otherwise.
+ * @throws {Error} When `secret` is empty.
  *
  * @example
  * ```javascript
@@ -48,6 +57,20 @@ export interface IsValidWebhookSignatureParams {
  *     const secret = process.env.WEBHOOK_SIGNATURE_SECRET;
  *     const header = request.headers.get("fpjs-event-signature");
  *     const data = Buffer.from(await request.arrayBuffer());
+ *
+ *     if (!secret) {
+ *       return Response.json(
+ *         { message: "Secret is not set." },
+ *         { status: 500 },
+ *       );
+ *     }
+ *
+ *     if (!header) {
+ *       return Response.json(
+ *         { message: "fpjs-event-signature header not found." },
+ *         { status: 400 },
+ *       );
+ *     }
  *
  *     if (!isValidWebhookSignature({ header, data, secret })) {
  *       return Response.json(
@@ -66,10 +89,22 @@ export interface IsValidWebhookSignatureParams {
 export function isValidWebhookSignature(params: IsValidWebhookSignatureParams): boolean {
   const { header, data, secret } = params
 
-  const signatures = header.split(',')
-  for (const signature of signatures) {
-    const [version, hash] = signature.split('=')
-    if (version === 'v1' && isValidHmacSignature(hash, data, secret)) {
+  if (typeof secret !== 'string' || secret.length === 0) {
+    throw new Error('Webhook secret must not be empty')
+  }
+  if (typeof header !== 'string' || header.length === 0) {
+    return false
+  }
+
+  let expected: Buffer | undefined
+  for (const signature of header.split(',')) {
+    const received = parseV1Signature(signature)
+    if (received === undefined) {
+      continue
+    }
+
+    expected ??= computeHmacSignature(data, secret)
+    if (crypto.timingSafeEqual(received, expected)) {
       return true
     }
   }
