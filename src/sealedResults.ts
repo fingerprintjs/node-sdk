@@ -62,7 +62,7 @@ export async function unseal(sealedData: Buffer, decryptionKeys: DecryptionKey[]
 
   const errors = new UnsealAggregateError([])
 
-  for (const [i, decryptionKey] of decryptionKeys.entries()) {
+  for (const [keyIndex, decryptionKey] of decryptionKeys.entries()) {
     switch (decryptionKey.algorithm) {
       // Both cases are the same runtime value, but `algorithm` accepts the enum member and the
       // string literal as distinct types, so switch-exhaustiveness-check requires matching both.
@@ -71,7 +71,7 @@ export async function unseal(sealedData: Buffer, decryptionKeys: DecryptionKey[]
         try {
           return await unsealAes256Gcm(sealedData, decryptionKey.key)
         } catch (e) {
-          errors.addError(new UnsealError(decryptionKey, toError(e), i))
+          errors.addError(new UnsealError(decryptionKey, toError(e), keyIndex))
           continue
         }
 
