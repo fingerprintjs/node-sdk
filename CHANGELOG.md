@@ -1,5 +1,12 @@
 # Fingerprint Server API Node.js SDK
 
+## 7.11.1
+
+### Patch Changes
+
+- **webhooks**: `isValidWebhookSignature` compares signatures in constant time, throws on an empty secret, skips malformed signature entries, and computes the body HMAC at most once per call. ([a1b513f](https://github.com/fingerprintjs/node-sdk/commit/a1b513fa045d2cea6618e10fb5865df37d146c69))
+- **sealed**: `UnsealError` now identifies the failed key with `keyIndex` and `algorithm` instead of including key data on `UnsealError.key` (deprecated). `unsealEventsResponse` also validates sealed payload length before decryption. ([d9cc450](https://github.com/fingerprintjs/node-sdk/commit/d9cc45082482d084b195ea5c00a8dddf317c1b67))
+
 ## 7.11.0
 
 ### Minor Changes
