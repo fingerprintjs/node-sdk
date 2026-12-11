@@ -20,11 +20,13 @@ type PathMethod<P extends keyof paths> = {
 
 type Operation<P extends keyof paths, M extends PathMethod<P>> = NonNullable<paths[P][M]>
 
-type JsonRequestBody<Op> = Op extends { requestBody: { content: { 'application/json': infer B } } }
-  ? { body: B }
-  : Op extends { requestBody?: { content: { 'application/json': infer B } } }
-    ? { body?: B }
-    : { body?: never }
+type JsonRequestBody<Op> = Op extends { requestBody?: never }
+  ? { body?: never }
+  : Op extends { requestBody: { content: { 'application/json': infer B } } }
+    ? { body: B }
+    : Op extends { requestBody?: { content: { 'application/json': infer B } } }
+      ? { body?: B }
+      : { body?: never }
 
 type OperationResponse<Op> = Op extends { responses: { 200: { content: { 'application/json': infer R } } } } ? R : never
 
