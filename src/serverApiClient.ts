@@ -1,4 +1,5 @@
-import { getRequestPath, GetRequestPathOptions } from './urlUtils'
+import { getRequestPath, GetRequestPathOptions, HttpMethod } from './urlUtils'
+import { paths } from './generatedApiTypes'
 import {
   Event,
   EventUpdate,
@@ -13,10 +14,39 @@ import { ServerApiError, RequestError, SdkError, TooManyRequestsError } from './
 import { isErrorResponse } from './errors/handleErrorResponse'
 import { toError } from './errors/toError'
 
-type CallApiOptions = GetRequestPathOptions & {
-  headers?: Record<string, string>
-  body?: BodyInit
-  expect: 'json' | 'void'
+type PathMethod<P extends keyof paths> = {
+  [M in HttpMethod]: M extends keyof paths[P] ? (NonNullable<paths[P][M]> extends never ? never : M) : never
+}[HttpMethod]
+
+type Operation<P extends keyof paths, M extends PathMethod<P>> = NonNullable<paths[P][M]>
+
+type JsonRequestBody<Op> = Op extends { requestBody: { content: { 'application/json': infer B } } }
+  ? { body: B }
+  : Op extends { requestBody?: { content: { 'application/json': infer B } } }
+    ? { body?: B }
+    : { body?: never }
+
+type OperationResponse<Op> = Op extends { responses: { 200: { content: { 'application/json': infer R } } } } ? R : never
+
+type ExpectOption<Op> = [OperationResponse<Op>] extends [never] ? { expect: 'void' } : { expect: 'json' }
+
+type CallApiOptions<P extends keyof paths, M extends PathMethod<P>> = Omit<GetRequestPathOptions, 'path' | 'method'> & {
+  path: P
+  method: M
+} & JsonRequestBody<Operation<P, M>> &
+  ExpectOption<Operation<P, M>>
+
+function mergeHeaders(base: Record<string, string>, overrides?: Record<string, string>): Record<string, string> {
+  if (!overrides) {
+    return base
+  }
+  const entries = new Map<string, [string, string]>(
+    Object.entries(base).map(([name, value]) => [name.toLowerCase(), [name, value]])
+  )
+  for (const [name, value] of Object.entries(overrides)) {
+    entries.set(name.toLowerCase(), [name, value])
+  }
+  return Object.fromEntries(entries.values())
 }
 
 export class FingerprintServerApiClient implements FingerprintApi {
@@ -26,7 +56,7 @@ export class FingerprintServerApiClient implements FingerprintApi {
 
   protected readonly fetch: typeof fetch
 
-  private readonly defaultHeaders: Record<string, string>
+  private readonly defaultHeaders?: Record<string, string>
 
   /**
    * FingerprintJS server API client used to fetch data from FingerprintJS
@@ -45,10 +75,7 @@ export class FingerprintServerApiClient implements FingerprintApi {
     this.apiKey = options.apiKey
     this.fetch = options.fetch ?? fetch
 
-    this.defaultHeaders = {
-      Authorization: `Bearer ${this.apiKey}`,
-      ...options.defaultHeaders,
-    }
+    this.defaultHeaders = options.defaultHeaders ? { ...options.defaultHeaders } : undefined
   }
 
   /**
@@ -162,7 +189,7 @@ export class FingerprintServerApiClient implements FingerprintApi {
       path: '/events/{event_id}',
       pathParams: [eventId],
       method: 'patch',
-      body: JSON.stringify(body),
+      body,
       expect: 'void',
     })
   }
@@ -283,25 +310,34 @@ export class FingerprintServerApiClient implements FingerprintApi {
     })
   }
 
-  private async callApi<T>(options: CallApiOptions & { expect: 'json' }): Promise<T>
-  private async callApi(options: CallApiOptions & { expect: 'void' }): Promise<void>
-  private async callApi<T>(options: CallApiOptions): Promise<T | void> {
+  private async callApi<P extends keyof paths, M extends PathMethod<P>>(
+    options: CallApiOptions<P, M> & { expect: 'json' }
+  ): Promise<OperationResponse<Operation<P, M>>>
+  private async callApi<P extends keyof paths, M extends PathMethod<P>>(
+    options: CallApiOptions<P, M> & { expect: 'void' }
+  ): Promise<void>
+  private async callApi<P extends keyof paths, M extends PathMethod<P>>(
+    options: CallApiOptions<P, M>
+  ): Promise<OperationResponse<Operation<P, M>> | void> {
     const url = getRequestPath({
       ...options,
       region: this.region,
     })
 
+    const builtInHeaders: Record<string, string> = {
+      Authorization: `Bearer ${this.apiKey}`,
+    }
+
     const requestInit: RequestInit = {
       method: options.method.toUpperCase(),
-      headers: {
-        ...this.defaultHeaders,
-        ...options.headers,
-      },
     }
 
     if (options.body !== undefined) {
-      requestInit.body = options.body
+      builtInHeaders['Content-Type'] = 'application/json'
+      requestInit.body = JSON.stringify(options.body)
     }
+
+    requestInit.headers = mergeHeaders(builtInHeaders, this.defaultHeaders)
 
     let response: Response
     try {
