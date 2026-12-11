@@ -73,6 +73,29 @@ describe('[Mocked response] OpenAPI request contract', () => {
       pathParams: { visitor_id: 'Ibk1527CUFmcnjLwIs4A9' },
       invoke: () => client.deleteVisitorData('Ibk1527CUFmcnjLwIs4A9'),
     },
+    submitEventFraudLabels: {
+      invoke: () =>
+        client.submitEventFraudLabels({
+          event_id: '1735401600000.AbCdEf',
+          labels: [{ label: 'payment_fraud', state: true }],
+        }),
+    },
+    submitBulkFraudLabels: {
+      invoke: () =>
+        client.submitBulkFraudLabels({
+          events: [{ event_id: '1735401600000.AbCdEf', labels: [{ label: 'payment_fraud', state: true }] }],
+        }),
+    },
+    startFraudLabelsUpload: {
+      invoke: () => client.startFraudLabelsUpload({ file_name: 'fraud-labels.csv' }),
+    },
+    listLabelSubmissions: {
+      invoke: () => client.listLabelSubmissions({ limit: 10 }),
+    },
+    getLabelSubmission: {
+      pathParams: { source_id: '1786370416667.4gsLK5' },
+      invoke: () => client.getLabelSubmission('1786370416667.4gsLK5'),
+    },
   }
 
   const testedOperations = specOperations.filter(({ operation }) => operation.operationId in operationFixtures)
@@ -83,9 +106,13 @@ describe('[Mocked response] OpenAPI request contract', () => {
       it('sends method, path, auth, headers, and body matching the OpenAPI schema', async () => {
         const fixture = operationFixtures[operation.operationId]
 
-        const expectsJsonResponse = Boolean(operation.responses?.['200']?.content?.['application/json'])
+        const successStatus = operation.responses?.['200'] !== undefined ? 200 : 202
+        const successResponse = operation.responses?.[String(successStatus)]
+        const expectsJsonResponse = Boolean(successResponse?.content?.['application/json'])
         mockFetch.mockResolvedValueOnce(
-          expectsJsonResponse ? createJsonResponse({}) : new Response(undefined, { headers: { 'content-length': '0' } })
+          expectsJsonResponse
+            ? createJsonResponse({}, successStatus)
+            : new Response(undefined, { headers: { 'content-length': '0' } })
         )
 
         await fixture.invoke()

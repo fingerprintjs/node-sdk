@@ -1,4 +1,10 @@
-import { ErrorCode, ErrorResponse } from '../types'
+import {
+  ErrorCode,
+  ErrorResponse,
+  LabelSubmissionBulkResult,
+  LabelSubmissionError,
+  LabelSubmissionEventResult,
+} from '../types'
 
 /**
  * Base class for {@link FingerprintServerApiClient} errors.
@@ -89,5 +95,37 @@ export class ServerApiError<Code extends number = number> extends RequestError<C
 export class TooManyRequestsError extends ServerApiError<429> {
   constructor(body: ErrorResponse, response: Response) {
     super(body, 429, response)
+  }
+}
+
+/**
+ * Thrown when `POST /labels` rejects a single-event Fraud Labels submission (HTTP 422).
+ *
+ * Exposes the typed {@link errors} list alongside the full {@link responseBody}.
+ */
+export class EventLabelsRejectedError extends RequestError<422, LabelSubmissionEventResult> {
+  declare readonly errorCode: 'rejected'
+
+  readonly errors: LabelSubmissionError[]
+
+  constructor(body: LabelSubmissionEventResult, response: Response) {
+    super(body.errors?.[0]?.message ?? 'Event fraud labels submission rejected', body, 422, 'rejected', response)
+    this.errors = body.errors ?? []
+  }
+}
+
+/**
+ * Thrown when `POST /labels/bulk` rejects a bulk Fraud Labels submission (HTTP 422).
+ *
+ * Exposes {@link errors} keyed by event ID alongside the full {@link responseBody}.
+ */
+export class BulkLabelsRejectedError extends RequestError<422, LabelSubmissionBulkResult> {
+  declare readonly errorCode: 'rejected'
+
+  readonly errors: Record<string, LabelSubmissionError[]>
+
+  constructor(body: LabelSubmissionBulkResult, response: Response) {
+    super('Bulk fraud labels submission rejected', body, 422, 'rejected', response)
+    this.errors = body.errors ?? {}
   }
 }
