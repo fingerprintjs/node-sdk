@@ -14,9 +14,21 @@ import { isErrorResponse } from './errors/handleErrorResponse'
 import { toError } from './errors/toError'
 
 type CallApiOptions = GetRequestPathOptions & {
-  headers?: Record<string, string>
-  body?: BodyInit
+  body?: unknown
   expect: 'json' | 'void'
+}
+
+function mergeHeaders(base: Record<string, string>, overrides?: Record<string, string>): Record<string, string> {
+  if (!overrides) {
+    return base
+  }
+  const entries = new Map<string, [string, string]>(
+    Object.entries(base).map(([name, value]) => [name.toLowerCase(), [name, value]])
+  )
+  for (const [name, value] of Object.entries(overrides)) {
+    entries.set(name.toLowerCase(), [name, value])
+  }
+  return Object.fromEntries(entries.values())
 }
 
 export class FingerprintServerApiClient implements FingerprintApi {
@@ -26,7 +38,7 @@ export class FingerprintServerApiClient implements FingerprintApi {
 
   protected readonly fetch: typeof fetch
 
-  private readonly defaultHeaders: Record<string, string>
+  private readonly defaultHeaders?: Record<string, string>
 
   /**
    * FingerprintJS server API client used to fetch data from FingerprintJS
@@ -45,10 +57,7 @@ export class FingerprintServerApiClient implements FingerprintApi {
     this.apiKey = options.apiKey
     this.fetch = options.fetch ?? fetch
 
-    this.defaultHeaders = {
-      Authorization: `Bearer ${this.apiKey}`,
-      ...options.defaultHeaders,
-    }
+    this.defaultHeaders = options.defaultHeaders ? { ...options.defaultHeaders } : undefined
   }
 
   /**
@@ -162,7 +171,7 @@ export class FingerprintServerApiClient implements FingerprintApi {
       path: '/events/{event_id}',
       pathParams: [eventId],
       method: 'patch',
-      body: JSON.stringify(body),
+      body,
       expect: 'void',
     })
   }
@@ -291,17 +300,20 @@ export class FingerprintServerApiClient implements FingerprintApi {
       region: this.region,
     })
 
+    const builtInHeaders: Record<string, string> = {
+      Authorization: `Bearer ${this.apiKey}`,
+    }
+
     const requestInit: RequestInit = {
       method: options.method.toUpperCase(),
-      headers: {
-        ...this.defaultHeaders,
-        ...options.headers,
-      },
     }
 
     if (options.body !== undefined) {
-      requestInit.body = options.body
+      builtInHeaders['Content-Type'] = 'application/json'
+      requestInit.body = JSON.stringify(options.body)
     }
+
+    requestInit.headers = mergeHeaders(builtInHeaders, this.defaultHeaders)
 
     let response: Response
     try {
