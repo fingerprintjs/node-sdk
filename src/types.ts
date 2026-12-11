@@ -72,9 +72,30 @@ export type EventUpdate = components['schemas']['EventUpdate']
 
 export type EventRuleAction = components['schemas']['EventRuleAction']
 
+export type LabelSubmissionLabel = components['schemas']['LabelSubmissionLabel']
+export type LabelSubmissionError = components['schemas']['LabelSubmissionError']
+export type LabelSubmissionEventRequest = components['schemas']['LabelSubmissionEventRequest']
+export type LabelSubmissionEventOutcome = components['schemas']['LabelSubmissionEventOutcome']
+export type LabelSubmissionEventResult = components['schemas']['LabelSubmissionEventResult']
+export type LabelSubmissionBulkEvent = components['schemas']['LabelSubmissionBulkEvent']
+export type LabelSubmissionBulkRequest = components['schemas']['LabelSubmissionBulkRequest']
+export type LabelSubmissionBulkOutcome = components['schemas']['LabelSubmissionBulkOutcome']
+export type LabelSubmissionBulkResult = components['schemas']['LabelSubmissionBulkResult']
+export type LabelSubmissionUploadRequest = components['schemas']['LabelSubmissionUploadRequest']
+export type LabelSubmissionUploadDestination = components['schemas']['LabelSubmissionUploadDestination']
+export type LabelSubmissionStatus = components['schemas']['LabelSubmissionStatus']
+export type LabelSubmission = components['schemas']['LabelSubmission']
+export type LabelSubmissionSearch = components['schemas']['LabelSubmissionSearch']
+export type ListLabelSubmissionsFilter = paths['/label-submissions']['get']['parameters']['query']
+
 export interface FingerprintApi {
   getEvent(eventId: string, options?: GetEventOptions): Promise<Event>
   updateEvent(eventId: string, body: EventUpdate): Promise<void>
   searchEvents(filter: SearchEventsFilter): Promise<SearchEventsResponse>
   deleteVisitorData(visitorId: string): Promise<void>
+  submitEventFraudLabels(body: LabelSubmissionEventRequest): Promise<LabelSubmissionEventResult>
+  submitBulkFraudLabels(body: LabelSubmissionBulkRequest): Promise<LabelSubmissionBulkResult>
+  startFraudLabelsUpload(body: LabelSubmissionUploadRequest): Promise<LabelSubmissionUploadDestination>
+  listLabelSubmissions(filter?: ListLabelSubmissionsFilter): Promise<LabelSubmissionSearch>
+  getLabelSubmission(sourceId: string): Promise<LabelSubmission>
 }
