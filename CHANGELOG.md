@@ -1,5 +1,11 @@
 # Fingerprint Server API Node.js SDK
 
+## 7.12.0-test.0
+
+### Minor Changes
+
+- **events**: Add `category`, `version`, and `threshold` fields to `Labels` smart signal items ([9e381af](https://github.com/fingerprintjs/node-sdk/commit/9e381af264ed08814d9eadafbb2494b830bea05d))
+
 ## 7.11.1
 
 ### Patch Changes
