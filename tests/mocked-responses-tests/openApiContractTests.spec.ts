@@ -1,3 +1,8 @@
+/**
+ * Validates every SDK method's outgoing HTTP request against `resources/fingerprint-server-api.yaml`
+ * (method, path, auth, required header parameters, `Content-Type`, and JSON body). Fails if a new
+ * operation is added to the OpenAPI schema without a matching fixture here.
+ */
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import * as yaml from 'yaml'
