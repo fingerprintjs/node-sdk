@@ -1,5 +1,4 @@
-import { getRequestPath, GetRequestPathOptions, HttpMethod } from './urlUtils'
-import { paths } from './generatedApiTypes'
+import { getRequestPath, GetRequestPathOptions } from './urlUtils'
 import {
   Event,
   EventUpdate,
@@ -14,29 +13,10 @@ import { ServerApiError, RequestError, SdkError, TooManyRequestsError } from './
 import { isErrorResponse } from './errors/handleErrorResponse'
 import { toError } from './errors/toError'
 
-type PathMethod<P extends keyof paths> = {
-  [M in HttpMethod]: M extends keyof paths[P] ? (NonNullable<paths[P][M]> extends never ? never : M) : never
-}[HttpMethod]
-
-type Operation<P extends keyof paths, M extends PathMethod<P>> = NonNullable<paths[P][M]>
-
-type JsonRequestBody<Op> = Op extends { requestBody?: never }
-  ? { body?: never }
-  : Op extends { requestBody: { content: { 'application/json': infer B } } }
-    ? { body: B }
-    : Op extends { requestBody?: { content: { 'application/json': infer B } } }
-      ? { body?: B }
-      : { body?: never }
-
-type OperationResponse<Op> = Op extends { responses: { 200: { content: { 'application/json': infer R } } } } ? R : never
-
-type ExpectOption<Op> = [OperationResponse<Op>] extends [never] ? { expect: 'void' } : { expect: 'json' }
-
-type CallApiOptions<P extends keyof paths, M extends PathMethod<P>> = Omit<GetRequestPathOptions, 'path' | 'method'> & {
-  path: P
-  method: M
-} & JsonRequestBody<Operation<P, M>> &
-  ExpectOption<Operation<P, M>>
+type CallApiOptions = GetRequestPathOptions & {
+  body?: unknown
+  expect: 'json' | 'void'
+}
 
 function mergeHeaders(base: Record<string, string>, overrides?: Record<string, string>): Record<string, string> {
   if (!overrides) {
@@ -312,15 +292,9 @@ export class FingerprintServerApiClient implements FingerprintApi {
     })
   }
 
-  private async callApi<P extends keyof paths, M extends PathMethod<P>>(
-    options: CallApiOptions<P, M> & { expect: 'json' }
-  ): Promise<OperationResponse<Operation<P, M>>>
-  private async callApi<P extends keyof paths, M extends PathMethod<P>>(
-    options: CallApiOptions<P, M> & { expect: 'void' }
-  ): Promise<void>
-  private async callApi<P extends keyof paths, M extends PathMethod<P>>(
-    options: CallApiOptions<P, M>
-  ): Promise<OperationResponse<Operation<P, M>> | void> {
+  private async callApi<T>(options: CallApiOptions & { expect: 'json' }): Promise<T>
+  private async callApi(options: CallApiOptions & { expect: 'void' }): Promise<void>
+  private async callApi<T>(options: CallApiOptions): Promise<T | void> {
     const url = getRequestPath({
       ...options,
       region: this.region,
