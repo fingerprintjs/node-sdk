@@ -30,7 +30,10 @@ describe('[Mocked response] Update event', () => {
     expect(mockFetch).toHaveBeenCalledWith(
       `https://eu.api.fpjs.io/v4/events/${existingEventId}?ii=${encodeURIComponent(getIntegrationInfo())}`,
       {
-        headers: { Authorization: `Bearer ${apiKey}` },
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
         method: 'PATCH',
         body: JSON.stringify(body),
       }

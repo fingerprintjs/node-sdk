@@ -259,6 +259,57 @@ describe('ServerApiClient', () => {
     })
   })
 
+  it('should allow case-insensitive Content-Type override in defaultHeaders without duplicating the header', async () => {
+    const mockFetch = vi.fn().mockResolvedValue(new Response(null, { status: 200 }))
+
+    const client = new FingerprintServerApiClient({
+      fetch: mockFetch,
+      apiKey: 'test',
+      region: Region.Global,
+      defaultHeaders: {
+        'content-type': 'application/json; charset=utf-8',
+        'X-Custom': 'value',
+      },
+    })
+
+    await client.updateEvent('eventId', { suspect: true })
+
+    expect(mockFetch).toHaveBeenCalledTimes(1)
+    expect(mockFetch).toHaveBeenCalledWith(expect.anything(), {
+      method: 'PATCH',
+      headers: {
+        Authorization: 'Bearer test',
+        'content-type': 'application/json; charset=utf-8',
+        'X-Custom': 'value',
+      },
+      body: JSON.stringify({ suspect: true }),
+    })
+  })
+
+  it('should allow case-insensitive Authorization override in defaultHeaders without duplicating the header', async () => {
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({}), { headers: { 'content-type': 'application/json' } }))
+
+    const client = new FingerprintServerApiClient({
+      fetch: mockFetch,
+      apiKey: 'test',
+      region: Region.Global,
+      defaultHeaders: {
+        authorization: 'Bearer custom',
+      },
+    })
+
+    await client.getEvent('eventId')
+
+    expect(mockFetch).toHaveBeenCalledWith(expect.anything(), {
+      method: 'GET',
+      headers: {
+        authorization: 'Bearer custom',
+      },
+    })
+  })
+
   it('should throw SdkError if fetch fails', async () => {
     const mockFetch = vi.fn().mockRejectedValue(new Error('fetch error'))
 
