@@ -321,6 +321,17 @@ describe('ServerApiClient', () => {
     await expect(client.getEvent('<event>')).rejects.toBeInstanceOf(SdkError)
   })
 
+  it('wraps a circular fetch rejection in SdkError', async () => {
+    const reason: Record<string, unknown> = {}
+    reason.self = reason
+    const client = new FingerprintServerApiClient({ fetch: vi.fn().mockRejectedValue(reason), apiKey: 'test' })
+
+    const request = client.getEvent('<event>')
+
+    await expect(request).rejects.toBeInstanceOf(SdkError)
+    await expect(request).rejects.toMatchObject({ message: 'Network or fetch error', cause: expect.any(Error) })
+  })
+
   it('should throw error when the response has status 204', async () => {
     const mockFetch = vi
       .fn()

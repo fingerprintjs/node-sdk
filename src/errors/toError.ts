@@ -1,4 +1,13 @@
 export function toError(error: unknown): Error {
+  try {
+    return normalizeError(error)
+  } catch {
+    // Coercion and JSON serialization can themselves throw (e.g. for circular objects).
+    return new Error('Unable to format the thrown value')
+  }
+}
+
+function normalizeError(error: unknown): Error {
   if (error instanceof Error) {
     return error
   }
