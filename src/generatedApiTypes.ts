@@ -139,7 +139,7 @@ export interface paths {
      * Submit Fraud Labels for an event
      * @description Submits labels for a single event, no more than 30 days old. The submission is processed synchronously — a `200`
      *     response means the labels were stored (`status: applied`), or that the event already had them (`status:
-     *     unchanged`). A `422` with `status: rejected` means the labels were not stored; see `errors`.
+     *     unchanged`). A `422` means the labels were not stored; its `label_submission_errors` says why.
      */
     post: operations['submitEventFraudLabels']
     delete?: never
@@ -201,7 +201,7 @@ export interface paths {
      * @description Submits a batch of label updates. Accepts event IDs up to six months old, and a maximum of 1,000 events at a
      *     time. The submission is processed asynchronously — a `202` response indicates the submitted data passed
      *     structural and semantic validation (fields are typed correctly, required fields are present, events are not too
-     *     old). A `422` with `status: rejected` means nothing in the submission was queued; see `errors`.
+     *     old). A `422` means nothing in the submission was queued; its `label_submission_errors` says why.
      *
      *     Track the queued submission's progress and per-event results with `GET /label-submissions/{source_id}`, using the
      *     `source_id` from the `202` response.
@@ -254,8 +254,8 @@ export interface paths {
      * @description Gets the status of an async label submission, made through `POST /labels/bulk`, `POST /labels/upload` or the
      *     Dashboard. Submission details are retained for 30 days.
      *
-     *     Poll until `status` is `completed` or `failed`. While the submission is `queued` or `running`, the totals and
-     *     `errors` reflect the batches processed so far.
+     *     Poll until `status` is `completed`, `failed` or `expired`. While the submission is `queued` or `running`, the
+     *     totals and `errors` reflect the batches processed so far.
      *
      *     `errors` maps an event ID to the problems found with that event. Problems not tied to a single event, such as an
      *     invalid file header or a row whose event ID couldn't be read, are listed in `submission_errors`. At most 25
@@ -654,6 +654,9 @@ export interface components {
      *     * `ruleset_not_found` - The specified ruleset was not found. It never existed or it has been deleted.
      *     * `label_submission_not_found` - The specified label submission was not found. It never existed, or it is
      *       older than the 30 days submissions are retained for.
+     *     * `label_submission_rejected` - The label submission is well-formed, but it contains events that can't be
+     *       labeled, so it was rejected in full: nothing was stored or queued. See `label_submission_errors` for the
+     *       reasons for each event.
      * @enum {string}
      */
     ErrorCode:
@@ -676,6 +679,7 @@ export interface components {
       | 'service_unavailable'
       | 'ruleset_not_found'
       | 'label_submission_not_found'
+      | 'label_submission_rejected'
     Error: {
       /**
        * @description Error code:
@@ -704,6 +708,9 @@ export interface components {
        *     * `ruleset_not_found` - The specified ruleset was not found. It never existed or it has been deleted.
        *     * `label_submission_not_found` - The specified label submission was not found. It never existed, or it is
        *       older than the 30 days submissions are retained for.
+       *     * `label_submission_rejected` - The label submission is well-formed, but it contains events that can't be
+       *       labeled, so it was rejected in full: nothing was stored or queued. See `label_submission_errors` for the
+       *       reasons for each event.
        */
       code: components['schemas']['ErrorCode']
       /** @example Forbidden */
@@ -1016,6 +1023,11 @@ export interface components {
      */
     RulesetId: string
     /**
+     * @description When the ruleset was last updated in the Dashboard, as an RFC 3339 timestamp in UTC with millisecond precision. Ruleset updates take effect asynchronously, so a recently updated ruleset may still use its previous configuration for a short time.
+     * @example 2026-01-01T12:30:00.123Z
+     */
+    RulesetUpdatedAt: string
+    /**
      * @description The ID of the rule that matched the identification event.
      * @example r_uE0af8497PFAOD
      */
@@ -1058,6 +1070,8 @@ export interface components {
     EventRuleActionAllow: {
       /** @description The ID of the evaluated ruleset. */
       ruleset_id: components['schemas']['RulesetId']
+      /** @description When the ruleset was last updated in the Dashboard, as an RFC 3339 timestamp in UTC with millisecond precision. Ruleset updates take effect asynchronously, so a recently updated ruleset may still use its previous configuration for a short time. */
+      ruleset_updated_at?: components['schemas']['RulesetUpdatedAt']
       /** @description The ID of the rule that matched the identification event. */
       rule_id?: components['schemas']['RuleId']
       /** @description The expression of the rule that matched the identification event. */
@@ -1087,6 +1101,8 @@ export interface components {
     EventRuleActionBlock: {
       /** @description The ID of the evaluated ruleset. */
       ruleset_id: components['schemas']['RulesetId']
+      /** @description When the ruleset was last updated in the Dashboard, as an RFC 3339 timestamp in UTC with millisecond precision. Ruleset updates take effect asynchronously, so a recently updated ruleset may still use its previous configuration for a short time. */
+      ruleset_updated_at?: components['schemas']['RulesetUpdatedAt']
       /** @description The ID of the rule that matched the identification event. */
       rule_id?: components['schemas']['RuleId']
       /** @description The expression of the rule that matched the identification event. */
@@ -1235,6 +1251,11 @@ export interface components {
      * @example DE
      */
     VpnOriginCountry: string
+    /**
+     * @description Confidence that `vpn_origin_country` is the country the device is really in: "low", "medium", or "high". It rates the country only and is independent of `vpn_confidence`, so a high-confidence VPN detection can come with a low-confidence origin country. A "high" country is reliable enough to act on by itself, a "medium" one suits a review step, and a "low" one should only be used together with other signals. Returned for browser (JavaScript agent) events only, never for iOS or Android. Omitted when `vpn_origin_country` is "unknown". This field is being rolled out gradually and is not yet returned for every workspace.
+     * @enum {string}
+     */
+    VpnOriginCountryConfidence: 'low' | 'medium' | 'high'
     /** @description Flag indicating if the request came from a high-activity visitor. */
     HighActivity: boolean
     /**
@@ -1839,6 +1860,8 @@ export interface components {
       vpn_origin_timezone?: components['schemas']['VpnOriginTimezone']
       /** @description Country of the request (Android SDK version >= 2.4.0, iOS SDK version >= 2.9.0, JavaScript agent >= 3.12.9 / 4.0.2), ISO 3166 format or unknown. */
       vpn_origin_country?: components['schemas']['VpnOriginCountry']
+      /** @description Confidence that `vpn_origin_country` is the country the device is really in: "low", "medium", or "high". It rates the country only and is independent of `vpn_confidence`, so a high-confidence VPN detection can come with a low-confidence origin country. A "high" country is reliable enough to act on by itself, a "medium" one suits a review step, and a "low" one should only be used together with other signals. Returned for browser (JavaScript agent) events only, never for iOS or Android. Omitted when `vpn_origin_country` is "unknown". This field is being rolled out gradually and is not yet returned for every workspace. */
+      vpn_origin_country_confidence?: components['schemas']['VpnOriginCountryConfidence']
       vpn_methods?: components['schemas']['VpnMethods']
       /** @description Flag indicating if the request came from a high-activity visitor. */
       high_activity_device?: components['schemas']['HighActivity']
@@ -1922,27 +1945,13 @@ export interface components {
       labels: components['schemas']['LabelSubmissionLabel'][]
     }
     /**
-     * @description The result of labelling the event:
-     *     * `applied` - The labels were stored, changing the event's labelled state.
-     *     * `unchanged` - The event's labelled state already matched every submitted label, nothing was changed.
-     *     * `rejected` - The labels could not be stored, and the event's labelled state is unchanged. See `errors`.
+     * @description The result of labeling the event:
+     *     * `applied` - The labels were stored, changing the event's labeled state.
+     *     * `unchanged` - The event's labeled state already matched every submitted label, nothing was changed.
      * @example applied
      * @enum {string}
      */
-    LabelSubmissionEventOutcome: 'applied' | 'unchanged' | 'rejected'
-    /** @description A stable error code and message describing why labels in a submission could not be applied. */
-    LabelSubmissionError: {
-      /**
-       * @description A stable, machine-readable code for the problem, such as `invalid_event_id` or `invalid_header`. The operation that returns the error lists the codes it can report. Branch on this rather than on `message`.
-       * @example invalid_event_id
-       */
-      code: string
-      /**
-       * @description A human-readable explanation of the problem, for logs and display. Its wording can change, so don't parse it.
-       * @example event id is invalid
-       */
-      message: string
-    }
+    LabelSubmissionEventOutcome: 'applied' | 'unchanged'
     /** @description The result of a synchronous label submission. */
     LabelSubmissionEventResult: {
       /**
@@ -1961,14 +1970,39 @@ export interface components {
        */
       event_id: string
       /**
-       * @description The result of labelling the event:
-       *     * `applied` - The labels were stored, changing the event's labelled state.
-       *     * `unchanged` - The event's labelled state already matched every submitted label, nothing was changed.
-       *     * `rejected` - The labels could not be stored, and the event's labelled state is unchanged. See `errors`.
+       * @description The result of labeling the event:
+       *     * `applied` - The labels were stored, changing the event's labeled state.
+       *     * `unchanged` - The event's labeled state already matched every submitted label, nothing was changed.
        */
       status: components['schemas']['LabelSubmissionEventOutcome']
-      /** @description The reasons the labels were rejected. Omitted unless `status` is `rejected`. */
-      errors?: components['schemas']['LabelSubmissionError'][]
+    }
+    /** @description A stable error code and message describing why labels in a submission could not be applied. */
+    LabelSubmissionError: {
+      /**
+       * @description A stable, machine-readable code for the problem, such as `invalid_event_id` or `invalid_header`. The operation that returns the error lists the codes it can report. Branch on this rather than on `message`.
+       * @example invalid_event_id
+       */
+      code: string
+      /**
+       * @description A human-readable explanation of the problem, for logs and display. Its wording can change, so don't parse it.
+       * @example event id is invalid
+       */
+      message: string
+    }
+    /** @description Map of event IDs to the reasons the labels submitted for that event were rejected. */
+    LabelSubmissionErrorsByEvent: {
+      [key: string]: components['schemas']['LabelSubmissionError'][]
+    }
+    /** @description An `ErrorResponse` for a label submission that was rejected outright, returned with a `422` by `POST /labels` and `POST /labels/bulk`. Nothing in the submission was stored or queued. `error` can be handled like any other `ErrorResponse`; `label_submission_errors` adds the reasons for each event at fault, so they can all be fixed at once. */
+    LabelSubmissionRejectedError: {
+      error: components['schemas']['Error']
+      /**
+       * @description The ID of this submission. Include it when contacting support for help. The submission was not accepted, so `GET /label-submissions/{source_id}` will return a 404.
+       * @example 1786370416667.4gsLK5
+       */
+      source_id: string
+      /** @description Map of event IDs to the reasons the labels submitted for that event were rejected. */
+      label_submission_errors: components['schemas']['LabelSubmissionErrorsByEvent']
     }
     /** @description Requests a destination to upload a CSV file of Fraud Labels to. */
     LabelSubmissionUploadRequest: {
@@ -2047,11 +2081,10 @@ export interface components {
     /**
      * @description The status of the submission:
      *     * `queued` - Passed structural and semantic validation and has been queued for asynchronous processing.
-     *     * `rejected` - Failed validation. Nothing in the submission was queued or processed. See `errors`.
      * @example queued
      * @enum {string}
      */
-    LabelSubmissionBulkOutcome: 'queued' | 'rejected'
+    LabelSubmissionBulkOutcome: 'queued'
     /** @description The result of a bulk label submission. */
     LabelSubmissionBulkResult: {
       /**
@@ -2067,13 +2100,10 @@ export interface components {
       /**
        * @description The status of the submission:
        *     * `queued` - Passed structural and semantic validation and has been queued for asynchronous processing.
-       *     * `rejected` - Failed validation. Nothing in the submission was queued or processed. See `errors`.
        */
       status: components['schemas']['LabelSubmissionBulkOutcome']
-      /** @description Map of Event IDs to the reasons they were rejected. Omitted when `status` is `queued`. */
-      errors?: {
-        [key: string]: components['schemas']['LabelSubmissionError'][]
-      }
+      /** @description Map of event IDs to the reasons they were rejected. */
+      errors?: components['schemas']['LabelSubmissionErrorsByEvent']
     }
     /**
      * @description The status of the submission being processed:
@@ -2081,10 +2111,11 @@ export interface components {
      *     * `running` - Being parsed and recorded.
      *     * `completed` - Finished processing. Individual events may still have been rejected or rows left unprocessable — see `total_rejected` and `total_unprocessable`.
      *     * `failed` - Could not be processed at all (e.g. the upload wasn't a valid CSV).
+     *     * `expired` - No file was uploaded before the upload URL expired. Nothing was processed; request a new upload URL to try again.
      * @example completed
      * @enum {string}
      */
-    LabelSubmissionStatus: 'queued' | 'running' | 'completed' | 'failed'
+    LabelSubmissionStatus: 'queued' | 'running' | 'completed' | 'failed' | 'expired'
     /** @description The status of an async label submission. */
     LabelSubmission: {
       /**
@@ -2123,23 +2154,24 @@ export interface components {
        *     * `running` - Being parsed and recorded.
        *     * `completed` - Finished processing. Individual events may still have been rejected or rows left unprocessable — see `total_rejected` and `total_unprocessable`.
        *     * `failed` - Could not be processed at all (e.g. the upload wasn't a valid CSV).
+       *     * `expired` - No file was uploaded before the upload URL expired. Nothing was processed; request a new upload URL to try again.
        */
       status: components['schemas']['LabelSubmissionStatus']
       /**
        * Format: int32
-       * @description Total number of events that had their labels applied. Always present on `GET /label-submissions/{source_id}`, which reports the count from the batches processed so far while `status` is still `queued` or `running`, and the final count once it is `completed` or `failed`. Omitted by `GET /label-submissions` for a submission whose `status` is still `queued` or `running`, because a list response does not compute in-progress counts. Absent means "not known yet", never "no events applied" — fetch the submission by `source_id` to get it.
+       * @description Total number of events that had their labels applied. Always present on `GET /label-submissions/{source_id}`, which reports the count from the batches processed so far while `status` is still `queued` or `running`, and the final count once it is `completed`, `failed` or `expired`. Omitted by `GET /label-submissions` for a submission whose `status` is still `queued` or `running`, because a list response does not compute in-progress counts. Absent means "not known yet", never "no events applied" — fetch the submission by `source_id` to get it.
        * @example 10
        */
       total_applied?: number
       /**
        * Format: int32
-       * @description Total number of events that had their labels unchanged. Always present on `GET /label-submissions/{source_id}`, which reports the count from the batches processed so far while `status` is still `queued` or `running`, and the final count once it is `completed` or `failed`. Omitted by `GET /label-submissions` for a submission whose `status` is still `queued` or `running`, because a list response does not compute in-progress counts. Absent means "not known yet", never "no events unchanged" — fetch the submission by `source_id` to get it.
+       * @description Total number of events that had their labels unchanged. Always present on `GET /label-submissions/{source_id}`, which reports the count from the batches processed so far while `status` is still `queued` or `running`, and the final count once it is `completed`, `failed` or `expired`. Omitted by `GET /label-submissions` for a submission whose `status` is still `queued` or `running`, because a list response does not compute in-progress counts. Absent means "not known yet", never "no events unchanged" — fetch the submission by `source_id` to get it.
        * @example 5
        */
       total_unchanged?: number
       /**
        * Format: int32
-       * @description Total number of events that had their labels rejected. Always present on `GET /label-submissions/{source_id}`, which reports the count from the batches processed so far while `status` is still `queued` or `running`, and the final count once it is `completed` or `failed`. Omitted by `GET /label-submissions` for a submission whose `status` is still `queued` or `running`, because a list response does not compute in-progress counts. Absent means "not known yet", never "no events rejected" — fetch the submission by `source_id` to get it.
+       * @description Total number of events that had their labels rejected. Always present on `GET /label-submissions/{source_id}`, which reports the count from the batches processed so far while `status` is still `queued` or `running`, and the final count once it is `completed`, `failed` or `expired`. Omitted by `GET /label-submissions` for a submission whose `status` is still `queued` or `running`, because a list response does not compute in-progress counts. Absent means "not known yet", never "no events rejected" — fetch the submission by `source_id` to get it.
        * @example 0
        */
       total_rejected?: number
@@ -2149,7 +2181,7 @@ export interface components {
        * @example 0
        */
       total_unprocessable?: number
-      /** @description Map of event IDs to the errors found with that event. Errors not tied to a single event are in `submission_errors` instead. Only returned by `GET /label-submissions/{source_id}`, which reports the errors recorded so far while `status` is still `queued` or `running`, and the full set once it is `completed` or `failed`. `GET /label-submissions` never includes this field. Omitted when no event has an error. */
+      /** @description Map of event IDs to the errors found with that event. Errors not tied to a single event are in `submission_errors` instead. Only returned by `GET /label-submissions/{source_id}`, which reports the errors recorded so far while `status` is still `queued` or `running`, and the full set once it is `completed`, `failed` or `expired`. `GET /label-submissions` never includes this field. Omitted when no event has an error. */
       errors?: {
         [key: string]: components['schemas']['LabelSubmissionError'][]
       }
@@ -2892,16 +2924,16 @@ export interface operations {
         }
       }
       /**
-       * @description Unprocessable. The payload is well-formed, but the event can't be labelled (e.g. its `event_id` is too old or
+       * @description Unprocessable. The payload is well-formed, but the event can't be labeled (e.g. its `event_id` is too old or
        *     doesn't exist, a label appears more than once, or the requested labels conflict with the event's current
-       *     ones). Nothing was stored: `status` is `rejected`, and `errors` describes why.
+       *     ones). Nothing was stored. The body lists the reasons the event couldn't be labeled.
        */
       422: {
         headers: {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['LabelSubmissionEventResult']
+          'application/json': components['schemas']['LabelSubmissionRejectedError']
         }
       }
       /** @description Too Many Requests. The request is throttled. */
@@ -3055,16 +3087,16 @@ export interface operations {
         }
       }
       /**
-       * @description Unprocessable. The payload is well-formed, but some of its events can't be labelled (e.g. an `event_id`
-       *     that's too old, or one that appears more than once). Nothing in the submission was queued: `status` is
-       *     `rejected`, and `errors` describes every event at fault, so they can all be fixed at once.
+       * @description Unprocessable. The payload is well-formed, but some of its events can't be labeled (e.g. an `event_id`
+       *     that's too old, or one that appears more than once). Nothing in the submission was queued. The body describes
+       *     the specific error for each label update.
        */
       422: {
         headers: {
           [name: string]: unknown
         }
         content: {
-          'application/json': components['schemas']['LabelSubmissionBulkResult']
+          'application/json': components['schemas']['LabelSubmissionRejectedError']
         }
       }
       /** @description Too Many Requests. The request is throttled. */
