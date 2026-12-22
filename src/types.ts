@@ -74,6 +74,8 @@ export type EventRuleAction = components['schemas']['EventRuleAction']
 
 export type LabelSubmissionLabel = components['schemas']['LabelSubmissionLabel']
 export type LabelSubmissionError = components['schemas']['LabelSubmissionError']
+export type LabelSubmissionErrorsByEvent = components['schemas']['LabelSubmissionErrorsByEvent']
+export type LabelSubmissionRejectedErrorResponse = components['schemas']['LabelSubmissionRejectedError']
 export type LabelSubmissionEventRequest = components['schemas']['LabelSubmissionEventRequest']
 export type LabelSubmissionEventOutcome = components['schemas']['LabelSubmissionEventOutcome']
 export type LabelSubmissionEventResult = components['schemas']['LabelSubmissionEventResult']

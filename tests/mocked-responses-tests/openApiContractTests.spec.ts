@@ -98,16 +98,20 @@ describe('[Mocked response] OpenAPI request contract', () => {
     },
   }
 
-  const testedOperations = specOperations.filter(({ operation }) => operation.operationId in operationFixtures)
+  it('covers every operation in the OpenAPI schema', () => {
+    const specOperationIds = specOperations.map(({ operation }) => operation.operationId).sort()
+    expect(Object.keys(operationFixtures).sort()).toEqual(specOperationIds)
+  })
 
-  describe.each(testedOperations)(
+  describe.each(specOperations)(
     '$operation.operationId ($method $pathTemplate)',
     ({ pathTemplate, method, operation }) => {
       it('sends method, path, auth, headers, and body matching the OpenAPI schema', async () => {
         const fixture = operationFixtures[operation.operationId]
 
-        const successStatus = operation.responses?.['200'] !== undefined ? 200 : 202
-        const successResponse = operation.responses?.[String(successStatus)]
+        const successStatusKey = Object.keys(operation.responses ?? {}).find((code) => /^2\d\d$/.test(code)) ?? '200'
+        const successStatus = Number(successStatusKey)
+        const successResponse = operation.responses?.[successStatusKey]
         const expectsJsonResponse = Boolean(successResponse?.content?.['application/json'])
         mockFetch.mockResolvedValueOnce(
           expectsJsonResponse

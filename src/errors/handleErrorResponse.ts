@@ -1,4 +1,4 @@
-import { ErrorResponse, LabelSubmissionBulkResult, LabelSubmissionError, LabelSubmissionEventResult } from '../types'
+import { ErrorResponse, LabelSubmissionError, LabelSubmissionRejectedErrorResponse } from '../types'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -17,42 +17,17 @@ export function isErrorResponse(value: unknown): value is ErrorResponse {
   )
 }
 
-export function isRejectedEventLabelsResult(value: unknown): value is LabelSubmissionEventResult {
+export function isLabelSubmissionRejectedErrorResponse(value: unknown): value is LabelSubmissionRejectedErrorResponse {
   if (
     !isRecord(value) ||
     typeof value.source_id !== 'string' ||
-    typeof value.source_type !== 'string' ||
-    typeof value.event_id !== 'string' ||
-    value.status !== 'rejected'
+    !isRecord(value.label_submission_errors) ||
+    !Object.values(value.label_submission_errors).every(
+      (entries) => Array.isArray(entries) && entries.every((item) => isLabelSubmissionError(item))
+    )
   ) {
     return false
   }
 
-  return (
-    value.errors === undefined ||
-    (Array.isArray(value.errors) && value.errors.every((item) => isLabelSubmissionError(item)))
-  )
-}
-
-export function isRejectedBulkLabelsResult(value: unknown): value is LabelSubmissionBulkResult {
-  if (
-    !isRecord(value) ||
-    typeof value.source_id !== 'string' ||
-    typeof value.source_type !== 'string' ||
-    value.status !== 'rejected'
-  ) {
-    return false
-  }
-
-  if (value.errors === undefined) {
-    return true
-  }
-
-  if (!isRecord(value.errors)) {
-    return false
-  }
-
-  return Object.values(value.errors).every(
-    (entries) => Array.isArray(entries) && entries.every((item) => isLabelSubmissionError(item))
-  )
+  return isErrorResponse(value)
 }

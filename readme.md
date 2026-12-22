@@ -157,8 +157,7 @@ try {
 Other `SdkError`s:
 
 - `TooManyRequestsError` — a `ServerApiError` thrown when the request is throttled (HTTP 429).
-- `EventLabelsRejectedError` — a `RequestError<422>` thrown when `submitEventFraudLabels` rejects a submission; exposes `errors` (`LabelSubmissionError[]`) and `responseBody`.
-- `BulkLabelsRejectedError` — a `RequestError<422>` thrown when `submitBulkFraudLabels` rejects a submission; exposes `errors` (`Record<string, LabelSubmissionError[]>`) and `responseBody`.
+- `LabelSubmissionRejectedError` — a `ServerApiError<422>` thrown when `submitEventFraudLabels` or `submitBulkFraudLabels` rejects a submission; exposes `sourceId`, `labelSubmissionErrors`, and `responseBody`.
 - `RequestError` — the base class of `ServerApiError`, thrown when the response doesn't match the Server API error shape (e.g. a proxy error). Its `errorCode` is a free-form `string` placeholder from `statusText`. Since `ServerApiError` extends it, `error instanceof RequestError` catches both.
 - `SdkError` — the base of Server API client errors. Thrown directly for invalid arguments, network failures, and malformed responses. Unseal failures are `UnsealAggregateError` or `Error`, not `SdkError`.
 

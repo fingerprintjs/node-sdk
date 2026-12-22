@@ -1,5 +1,5 @@
 // @ts-check
-import { EventLabelsRejectedError, FingerprintServerApiClient, Region, RequestError } from '@fingerprint/node-sdk'
+import { FingerprintServerApiClient, LabelSubmissionRejectedError, Region, RequestError } from '@fingerprint/node-sdk'
 import { config } from 'dotenv'
 
 config()
@@ -41,8 +41,8 @@ try {
 
   console.log(JSON.stringify(result, null, 2))
 } catch (error) {
-  if (error instanceof EventLabelsRejectedError) {
-    console.log('Labels rejected:', error.errors)
+  if (error instanceof LabelSubmissionRejectedError) {
+    console.log('Labels rejected:', error.sourceId, error.labelSubmissionErrors)
   } else if (error instanceof RequestError) {
     console.log(`error ${error.statusCode}: `, error.message)
     console.log(error.response.statusText)

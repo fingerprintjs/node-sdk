@@ -1,7 +1,6 @@
 import {
-  BulkLabelsRejectedError,
-  EventLabelsRejectedError,
   FingerprintServerApiClient,
+  LabelSubmissionRejectedError,
   Region,
   RequestError,
   SdkError,
@@ -52,62 +51,56 @@ describe('[Mocked response] Fraud Labels', () => {
       })
     })
 
-    it('throws EventLabelsRejectedError on 422 rejected response', async () => {
+    it('throws LabelSubmissionRejectedError on 422 rejected response', async () => {
       mockFetch.mockResolvedValueOnce(createJsonResponse(Labels422, 422))
 
       const caught = await client.submitEventFraudLabels(LabelsRequest).catch((e: unknown) => e)
-      expect(caught).toBeInstanceOf(EventLabelsRejectedError)
-      expect(caught).toBeInstanceOf(RequestError)
-      expect(caught).not.toBeInstanceOf(ServerApiError)
-
-      const err = caught as EventLabelsRejectedError
-      expect(err.statusCode).toBe(422)
-      expect(err.errorCode).toBe('rejected')
-      expect(err.responseBody).toEqual(Labels422)
-      expect(err.errors).toEqual(Labels422.errors)
-      expect(err.message).toBe(Labels422.errors[0].message)
-    })
-
-    it('defaults errors to [] and uses fallback message when 422 omits errors', async () => {
-      const rejectedWithoutErrors = {
-        source_id: Labels422.source_id,
-        source_type: Labels422.source_type,
-        event_id: Labels422.event_id,
-        status: 'rejected',
-      }
-      mockFetch.mockResolvedValueOnce(createJsonResponse(rejectedWithoutErrors, 422))
-
-      const caught = await client.submitEventFraudLabels(LabelsRequest).catch((e: unknown) => e)
-      expect(caught).toBeInstanceOf(EventLabelsRejectedError)
-      const err = caught as EventLabelsRejectedError
-      expect(err.errors).toEqual([])
-      expect(err.message).toBe('Event fraud labels submission rejected')
-    })
-
-    it('falls back to ServerApiError when 422 carries a standard ErrorResponse', async () => {
-      mockFetch.mockResolvedValueOnce(createJsonResponse(Error400BodyInvalid, 422))
-
-      const caught = await client.submitEventFraudLabels(LabelsRequest).catch((e: unknown) => e)
+      expect(caught).toBeInstanceOf(LabelSubmissionRejectedError)
       expect(caught).toBeInstanceOf(ServerApiError)
-      expect(caught).not.toBeInstanceOf(EventLabelsRejectedError)
-      expect(caught).toMatchObject({
-        statusCode: 422,
-        errorCode: Error400BodyInvalid.error.code,
-        message: Error400BodyInvalid.error.message,
-      })
+      expect(caught).toBeInstanceOf(RequestError)
+      expect(caught).toBeInstanceOf(SdkError)
+
+      const err = caught as LabelSubmissionRejectedError
+      expect(err.statusCode).toBe(422)
+      expect(err.errorCode).toBe('label_submission_rejected')
+      expect(err.message).toBe(Labels422.error.message)
+      expect(err.sourceId).toBe(Labels422.source_id)
+      expect(err.labelSubmissionErrors).toEqual(Labels422.label_submission_errors)
+      expect(err.responseBody).toEqual(Labels422)
     })
 
     it.each([
-      ['unexpected object', { unexpected: true }],
-      ['non-rejected status', { ...Labels422, status: 'applied' }],
-      ['malformed errors array', { ...Labels422, errors: [{ code: 123 }] }],
-    ])('falls back to RequestError.unknown when 422 body has %s', async (_label, payload) => {
+      ['standard ErrorResponse without label fields', Error400BodyInvalid],
+      ['missing source_id', { error: Labels422.error, label_submission_errors: Labels422.label_submission_errors }],
+      ['array instead of label_submission_errors map', { ...Labels422, label_submission_errors: [] }],
+      [
+        'non-array entry in label_submission_errors map',
+        { ...Labels422, label_submission_errors: { e1: 'not-an-array' } },
+      ],
+      [
+        'malformed error item in label_submission_errors map',
+        { ...Labels422, label_submission_errors: { e1: [{ code: 123 }] } },
+      ],
+    ])('falls back to ServerApiError when 422 has %s', async (_label, payload) => {
       mockFetch.mockResolvedValueOnce(createJsonResponse(payload, 422))
 
       const caught = await client.submitEventFraudLabels(LabelsRequest).catch((e: unknown) => e)
+      expect(caught).toBeInstanceOf(ServerApiError)
+      expect(caught).not.toBeInstanceOf(LabelSubmissionRejectedError)
+      expect(caught).toMatchObject({
+        statusCode: 422,
+        errorCode: payload.error.code,
+        message: payload.error.message,
+      })
+    })
+
+    it('falls back to RequestError.unknown when 422 body is not an ErrorResponse', async () => {
+      mockFetch.mockResolvedValueOnce(createJsonResponse({ unexpected: true }, 422))
+
+      const caught = await client.submitEventFraudLabels(LabelsRequest).catch((e: unknown) => e)
       expect(caught).toBeInstanceOf(RequestError)
-      expect(caught).not.toBeInstanceOf(EventLabelsRejectedError)
-      expect(caught).not.toBeInstanceOf(BulkLabelsRejectedError)
+      expect(caught).not.toBeInstanceOf(ServerApiError)
+      expect(caught).not.toBeInstanceOf(LabelSubmissionRejectedError)
       expect(caught).toMatchObject({ statusCode: 422, message: 'Unknown error' })
     })
 
@@ -163,32 +156,21 @@ describe('[Mocked response] Fraud Labels', () => {
       })
     })
 
-    it('throws BulkLabelsRejectedError on 422 rejected response', async () => {
+    it('throws LabelSubmissionRejectedError on 422 rejected response', async () => {
       mockFetch.mockResolvedValueOnce(createJsonResponse(Bulk422, 422))
 
       const caught = await client.submitBulkFraudLabels(BulkRequest).catch((e: unknown) => e)
-      expect(caught).toBeInstanceOf(BulkLabelsRejectedError)
+      expect(caught).toBeInstanceOf(LabelSubmissionRejectedError)
+      expect(caught).toBeInstanceOf(ServerApiError)
       expect(caught).toBeInstanceOf(RequestError)
-      expect(caught).not.toBeInstanceOf(ServerApiError)
 
-      const err = caught as BulkLabelsRejectedError
+      const err = caught as LabelSubmissionRejectedError
       expect(err.statusCode).toBe(422)
-      expect(err.errorCode).toBe('rejected')
+      expect(err.errorCode).toBe('label_submission_rejected')
+      expect(err.message).toBe(Bulk422.error.message)
+      expect(err.sourceId).toBe(Bulk422.source_id)
+      expect(err.labelSubmissionErrors).toEqual(Bulk422.label_submission_errors)
       expect(err.responseBody).toEqual(Bulk422)
-      expect(err.errors).toEqual(Bulk422.errors)
-    })
-
-    it('defaults errors to {} when 422 bulk response omits errors', async () => {
-      const rejectedWithoutErrors = {
-        source_id: Bulk422.source_id,
-        source_type: Bulk422.source_type,
-        status: 'rejected',
-      }
-      mockFetch.mockResolvedValueOnce(createJsonResponse(rejectedWithoutErrors, 422))
-
-      const caught = await client.submitBulkFraudLabels(BulkRequest).catch((e: unknown) => e)
-      expect(caught).toBeInstanceOf(BulkLabelsRejectedError)
-      expect((caught as BulkLabelsRejectedError).errors).toEqual({})
     })
 
     it('falls back to ServerApiError when 422 bulk response carries a standard ErrorResponse', async () => {
@@ -196,27 +178,11 @@ describe('[Mocked response] Fraud Labels', () => {
 
       const caught = await client.submitBulkFraudLabels(BulkRequest).catch((e: unknown) => e)
       expect(caught).toBeInstanceOf(ServerApiError)
-      expect(caught).not.toBeInstanceOf(BulkLabelsRejectedError)
+      expect(caught).not.toBeInstanceOf(LabelSubmissionRejectedError)
       expect(caught).toMatchObject({
         statusCode: 422,
         errorCode: Error400BodyInvalid.error.code,
       })
-    })
-
-    it.each([
-      ['unexpected object', { unexpected: true }],
-      ['non-rejected status', { ...Bulk422, status: 'queued' }],
-      ['array instead of record', { ...Bulk422, errors: [] }],
-      ['non-array entry in errors map', { ...Bulk422, errors: { e1: 'not-an-array' } }],
-      ['malformed error item in errors map', { ...Bulk422, errors: { e1: [{ code: 123 }] } }],
-    ])('falls back to RequestError.unknown when 422 bulk body has %s', async (_label, payload) => {
-      mockFetch.mockResolvedValueOnce(createJsonResponse(payload, 422))
-
-      const caught = await client.submitBulkFraudLabels(BulkRequest).catch((e: unknown) => e)
-      expect(caught).toBeInstanceOf(RequestError)
-      expect(caught).not.toBeInstanceOf(BulkLabelsRejectedError)
-      expect(caught).not.toBeInstanceOf(EventLabelsRejectedError)
-      expect(caught).toMatchObject({ statusCode: 422, message: 'Unknown error' })
     })
 
     it.each([
