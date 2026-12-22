@@ -73,19 +73,50 @@ describe('[Mocked response] OpenAPI request contract', () => {
       pathParams: { visitor_id: 'Ibk1527CUFmcnjLwIs4A9' },
       invoke: () => client.deleteVisitorData('Ibk1527CUFmcnjLwIs4A9'),
     },
+    submitEventFraudLabels: {
+      invoke: () =>
+        client.submitEventFraudLabels({
+          event_id: '1735401600000.AbCdEf',
+          labels: [{ label: 'payment_fraud', state: true }],
+        }),
+    },
+    submitBulkFraudLabels: {
+      invoke: () =>
+        client.submitBulkFraudLabels({
+          events: [{ event_id: '1735401600000.AbCdEf', labels: [{ label: 'payment_fraud', state: true }] }],
+        }),
+    },
+    startFraudLabelsUpload: {
+      invoke: () => client.startFraudLabelsUpload({ file_name: 'fraud-labels.csv' }),
+    },
+    listLabelSubmissions: {
+      invoke: () => client.listLabelSubmissions({ limit: 10 }),
+    },
+    getLabelSubmission: {
+      pathParams: { source_id: '1786370416667.4gsLK5' },
+      invoke: () => client.getLabelSubmission('1786370416667.4gsLK5'),
+    },
   }
 
-  const testedOperations = specOperations.filter(({ operation }) => operation.operationId in operationFixtures)
+  it('covers every operation in the OpenAPI schema', () => {
+    const specOperationIds = specOperations.map(({ operation }) => operation.operationId).sort()
+    expect(Object.keys(operationFixtures).sort()).toEqual(specOperationIds)
+  })
 
-  describe.each(testedOperations)(
+  describe.each(specOperations)(
     '$operation.operationId ($method $pathTemplate)',
     ({ pathTemplate, method, operation }) => {
       it('sends method, path, auth, headers, and body matching the OpenAPI schema', async () => {
         const fixture = operationFixtures[operation.operationId]
 
-        const expectsJsonResponse = Boolean(operation.responses?.['200']?.content?.['application/json'])
+        const successStatusKey = Object.keys(operation.responses ?? {}).find((code) => /^2\d\d$/.test(code)) ?? '200'
+        const successStatus = Number(successStatusKey)
+        const successResponse = operation.responses?.[successStatusKey]
+        const expectsJsonResponse = Boolean(successResponse?.content?.['application/json'])
         mockFetch.mockResolvedValueOnce(
-          expectsJsonResponse ? createJsonResponse({}) : new Response(undefined, { headers: { 'content-length': '0' } })
+          expectsJsonResponse
+            ? createJsonResponse({}, successStatus)
+            : new Response(undefined, { headers: { 'content-length': '0' } })
         )
 
         await fixture.invoke()

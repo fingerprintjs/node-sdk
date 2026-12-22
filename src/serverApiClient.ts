@@ -4,13 +4,28 @@ import {
   EventUpdate,
   FingerprintApi,
   GetEventOptions,
+  LabelSubmission,
+  LabelSubmissionBulkRequest,
+  LabelSubmissionBulkResult,
+  LabelSubmissionEventRequest,
+  LabelSubmissionEventResult,
+  LabelSubmissionSearch,
+  LabelSubmissionUploadDestination,
+  LabelSubmissionUploadRequest,
+  ListLabelSubmissionsFilter,
   Options,
   Region,
   SearchEventsFilter,
   SearchEventsResponse,
 } from './types'
-import { ServerApiError, RequestError, SdkError, TooManyRequestsError } from './errors/apiErrors'
-import { isErrorResponse } from './errors/handleErrorResponse'
+import {
+  LabelSubmissionRejectedError,
+  RequestError,
+  SdkError,
+  ServerApiError,
+  TooManyRequestsError,
+} from './errors/apiErrors'
+import { isErrorResponse, isLabelSubmissionRejectedErrorResponse } from './errors/handleErrorResponse'
 import { toError } from './errors/toError'
 
 type CallApiOptions = GetRequestPathOptions & {
@@ -292,6 +307,96 @@ export class FingerprintServerApiClient implements FingerprintApi {
     })
   }
 
+  /**
+   * Submit Fraud Labels for a single identification event (up to 30 days old).
+   *
+   * Processed synchronously: resolves with the stored result on HTTP 200, or throws
+   * {@link LabelSubmissionRejectedError} on HTTP 422 when the labels are rejected.
+   */
+  public async submitEventFraudLabels(body: LabelSubmissionEventRequest): Promise<LabelSubmissionEventResult> {
+    // Runtime guard for untyped callers even though TypeScript treats body as required.
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition, @typescript-eslint/strict-boolean-expressions -- runtime validation
+    if (!body) {
+      throw new SdkError('body is not set')
+    }
+
+    return this.callApi({
+      path: '/labels',
+      method: 'post',
+      body,
+      expect: 'json',
+    })
+  }
+
+  /**
+   * Submit a batch of Fraud Labels (up to 1,000 events, up to 6 months old) for asynchronous processing.
+   *
+   * Resolves with the queued submission result on HTTP 202, or throws {@link LabelSubmissionRejectedError}
+   * on HTTP 422 when validation rejects the submission.
+   */
+  public async submitBulkFraudLabels(body: LabelSubmissionBulkRequest): Promise<LabelSubmissionBulkResult> {
+    // Runtime guard for untyped callers even though TypeScript treats body as required.
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition, @typescript-eslint/strict-boolean-expressions -- runtime validation
+    if (!body) {
+      throw new SdkError('body is not set')
+    }
+
+    return this.callApi({
+      path: '/labels/bulk',
+      method: 'post',
+      body,
+      expect: 'json',
+    })
+  }
+
+  /**
+   * Request a one-time S3 presigned URL and required headers to upload a CSV file of Fraud Labels.
+   *
+   * Track the uploaded file's processing status with {@link getLabelSubmission} using the returned `source_id`.
+   */
+  public async startFraudLabelsUpload(body: LabelSubmissionUploadRequest): Promise<LabelSubmissionUploadDestination> {
+    // Runtime guard for untyped callers even though TypeScript treats body as required.
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition, @typescript-eslint/strict-boolean-expressions -- runtime validation
+    if (!body) {
+      throw new SdkError('body is not set')
+    }
+
+    return this.callApi({
+      path: '/labels/upload',
+      method: 'post',
+      body,
+      expect: 'json',
+    })
+  }
+
+  /**
+   * List asynchronous Fraud Label submissions (`POST /labels/bulk`, `POST /labels/upload`, or Dashboard).
+   */
+  public async listLabelSubmissions(filter?: ListLabelSubmissionsFilter): Promise<LabelSubmissionSearch> {
+    return this.callApi({
+      path: '/label-submissions',
+      method: 'get',
+      queryParams: filter,
+      expect: 'json',
+    })
+  }
+
+  /**
+   * Get the status, counts, and per-event or submission errors of an asynchronous Fraud Label submission.
+   */
+  public async getLabelSubmission(sourceId: string): Promise<LabelSubmission> {
+    if (!sourceId) {
+      throw new SdkError('sourceId is not set')
+    }
+
+    return this.callApi({
+      path: '/label-submissions/{source_id}',
+      pathParams: [sourceId],
+      method: 'get',
+      expect: 'json',
+    })
+  }
+
   private async callApi<T>(options: CallApiOptions & { expect: 'json' }): Promise<T>
   private async callApi(options: CallApiOptions & { expect: 'void' }): Promise<void>
   private async callApi<T>(options: CallApiOptions): Promise<T | void> {
@@ -342,6 +447,9 @@ export class FingerprintServerApiClient implements FingerprintApi {
 
     const errorPayload = await this.parseErrorBody(response)
 
+    if (response.status === 422 && isLabelSubmissionRejectedErrorResponse(errorPayload)) {
+      throw new LabelSubmissionRejectedError(errorPayload, response)
+    }
     if (response.status === 429 && isErrorResponse(errorPayload)) {
       throw new TooManyRequestsError(errorPayload, response)
     }

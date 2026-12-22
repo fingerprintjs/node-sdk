@@ -1,11 +1,12 @@
-import { ErrorCode, ErrorResponse } from '../types'
+import { ErrorCode, ErrorResponse, LabelSubmissionErrorsByEvent, LabelSubmissionRejectedErrorResponse } from '../types'
 
 /**
  * Base class for {@link FingerprintServerApiClient} errors.
  *
  * Thrown directly for invalid arguments, network failures, and malformed
  * successful responses. HTTP error responses use {@link RequestError} and its
- * subclasses ({@link ServerApiError}, {@link TooManyRequestsError}).
+ * subclasses ({@link ServerApiError}, {@link TooManyRequestsError},
+ * {@link LabelSubmissionRejectedError}).
  */
 export class SdkError extends Error {
   constructor(
@@ -27,9 +28,9 @@ export class SdkError extends Error {
  * load balancer).
  *
  * When the response is a structured Server API error, a {@link ServerApiError}
- * (or one of its subclasses, such as {@link TooManyRequestsError}) is thrown
- * instead. Those errors narrow {@link errorCode} to the strongly typed
- * {@link ServerApiError.errorCode}.
+ * (or one of its subclasses, such as {@link TooManyRequestsError} or
+ * {@link LabelSubmissionRejectedError}) is thrown instead. Those errors narrow
+ * {@link errorCode} to the strongly typed {@link ServerApiError.errorCode}.
  */
 export class RequestError<Code extends number = number, Body = unknown> extends SdkError {
   // HTTP Status code
@@ -66,12 +67,15 @@ export class RequestError<Code extends number = number, Body = unknown> extends 
  * response. In addition to the {@link RequestError} properties, it exposes a
  * strongly typed {@link errorCode} describing the reason for the failure.
  */
-export class ServerApiError<Code extends number = number> extends RequestError<Code, ErrorResponse> {
+export class ServerApiError<
+  Code extends number = number,
+  Body extends ErrorResponse = ErrorResponse,
+> extends RequestError<Code, Body> {
   // Narrow the inherited `errorCode` to the strongly typed Server API union. The value is set by
   // the `RequestError` constructor; `declare` only refines its type (no runtime field is emitted).
   declare readonly errorCode: ErrorCode
 
-  constructor(body: ErrorResponse, statusCode: Code, response: Response) {
+  constructor(body: Body, statusCode: Code, response: Response) {
     super(body.error.message, body, statusCode, body.error.code, response)
   }
 
@@ -89,5 +93,24 @@ export class ServerApiError<Code extends number = number> extends RequestError<C
 export class TooManyRequestsError extends ServerApiError<429> {
   constructor(body: ErrorResponse, response: Response) {
     super(body, 429, response)
+  }
+}
+
+/**
+ * Structured Server API 422 response thrown when `POST /labels` or `POST /labels/bulk`
+ * rejects a Fraud Labels submission.
+ *
+ * Extends {@link ServerApiError} and exposes {@link sourceId} and {@link labelSubmissionErrors}
+ * alongside the full {@link responseBody}.
+ */
+export class LabelSubmissionRejectedError extends ServerApiError<422, LabelSubmissionRejectedErrorResponse> {
+  readonly sourceId: string
+
+  readonly labelSubmissionErrors: LabelSubmissionErrorsByEvent
+
+  constructor(body: LabelSubmissionRejectedErrorResponse, response: Response) {
+    super(body, 422, response)
+    this.sourceId = body.source_id
+    this.labelSubmissionErrors = body.label_submission_errors
   }
 }

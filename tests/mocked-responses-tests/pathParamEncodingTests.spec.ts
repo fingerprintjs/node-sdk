@@ -34,6 +34,12 @@ describe('[Mocked response] Path parameter encoding', () => {
       paramName: 'visitorId',
       call: (param: string) => client.deleteVisitorData(param),
     },
+    {
+      name: 'getLabelSubmission',
+      prefix: 'v4/label-submissions',
+      paramName: 'sourceId',
+      call: (param: string) => client.getLabelSubmission(param),
+    },
   ] as const
 
   describe.each(operations)('$name', ({ prefix, paramName, call }) => {

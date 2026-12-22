@@ -113,6 +113,16 @@ client
   .then((events) => {
     console.log(events)
   })
+
+// Submit Fraud Labels for an event
+client
+  .submitEventFraudLabels({
+    event_id: '<eventId>',
+    labels: [{ label: 'payment_fraud', state: true }],
+  })
+  .then((result) => {
+    console.log(result.status)
+  })
 ```
 
 See the [Examples](./example) folder for more detailed examples.
@@ -147,6 +157,7 @@ try {
 Other `SdkError`s:
 
 - `TooManyRequestsError` — a `ServerApiError` thrown when the request is throttled (HTTP 429).
+- `LabelSubmissionRejectedError` — a `ServerApiError<422>` thrown when `submitEventFraudLabels` or `submitBulkFraudLabels` rejects a submission; exposes `sourceId`, `labelSubmissionErrors`, and `responseBody`.
 - `RequestError` — the base class of `ServerApiError`, thrown when the response doesn't match the Server API error shape (e.g. a proxy error). Its `errorCode` is a free-form `string` placeholder from `statusText`. Since `ServerApiError` extends it, `error instanceof RequestError` catches both.
 - `SdkError` — the base of Server API client errors. Thrown directly for invalid arguments, network failures, and malformed responses. Unseal failures are `UnsealAggregateError` or `Error`, not `SdkError`.
 
