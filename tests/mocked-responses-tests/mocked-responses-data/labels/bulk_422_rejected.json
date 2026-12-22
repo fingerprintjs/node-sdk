@@ -1,0 +1,21 @@
+{
+  "error": {
+    "code": "label_submission_rejected",
+    "message": "the batch contains events that can't be labeled, nothing was queued"
+  },
+  "source_id": "1786370416667.4gsLK5",
+  "label_submission_errors": {
+    "1735401600000.AbCdEf": [
+      {
+        "code": "event_too_old",
+        "message": "event is older than 180 days"
+      }
+    ],
+    "1786370410000.Zq8RtY": [
+      {
+        "code": "duplicate_event_id",
+        "message": "event id appears more than once in this submission"
+      }
+    ]
+  }
+}
