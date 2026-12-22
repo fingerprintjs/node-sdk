@@ -2,4 +2,4 @@
 '@fingerprint/node-sdk': minor
 ---
 
-**labels**: Add `submitEventFraudLabels` (`POST /labels`) and `LabelSubmissionRejectedError` for submitting confirmed fraud outcomes on events
+**labels**: Add Fraud Labels endpoints (`submitEventFraudLabels`, `submitBulkFraudLabels`, `startFraudLabelsUpload`, `listLabelSubmissions`, `getLabelSubmission`) and `LabelSubmissionRejectedError`

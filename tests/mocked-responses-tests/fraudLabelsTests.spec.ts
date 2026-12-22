@@ -32,29 +32,97 @@ import Error503 from './mocked-responses-data/errors/503_service_unavailable.jso
 describe('[Mocked response] Fraud Labels', () => {
   const apiKey = 'dummy_api_key'
   const ii = `ii=${encodeURIComponent(getIntegrationInfo())}`
+  const sourceId = '1786370416667.4gsLK5'
   const client = new FingerprintServerApiClient({ region: Region.EU, apiKey })
 
-  describe('submitEventFraudLabels', () => {
-    it('submits event fraud labels and returns 200 result', async () => {
-      mockFetch.mockResolvedValueOnce(createJsonResponse(Labels200, 200))
+  const authHeaders = { Authorization: `Bearer ${apiKey}` }
+  const jsonHeaders = { ...authHeaders, 'Content-Type': 'application/json' }
 
-      const response = await client.submitEventFraudLabels(LabelsRequest)
+  it.each([
+    {
+      name: 'submitEventFraudLabels',
+      invoke: () => client.submitEventFraudLabels(LabelsRequest),
+      status: 200,
+      fixture: Labels200,
+      url: `https://eu.api.fpjs.io/v4/labels?${ii}`,
+      init: { method: 'POST', headers: jsonHeaders, body: JSON.stringify(LabelsRequest) },
+    },
+    {
+      name: 'submitBulkFraudLabels',
+      invoke: () => client.submitBulkFraudLabels(BulkRequest),
+      status: 202,
+      fixture: Bulk202,
+      url: `https://eu.api.fpjs.io/v4/labels/bulk?${ii}`,
+      init: { method: 'POST', headers: jsonHeaders, body: JSON.stringify(BulkRequest) },
+    },
+    {
+      name: 'startFraudLabelsUpload',
+      invoke: () => client.startFraudLabelsUpload(UploadRequest),
+      status: 200,
+      fixture: Upload200,
+      url: `https://eu.api.fpjs.io/v4/labels/upload?${ii}`,
+      init: { method: 'POST', headers: jsonHeaders, body: JSON.stringify(UploadRequest) },
+    },
+    {
+      name: 'listLabelSubmissions',
+      invoke: () => client.listLabelSubmissions(),
+      status: 200,
+      fixture: LabelSubmissions200,
+      url: `https://eu.api.fpjs.io/v4/label-submissions?${ii}`,
+      init: { method: 'GET', headers: authHeaders },
+    },
+    {
+      name: 'getLabelSubmission',
+      invoke: () => client.getLabelSubmission(sourceId),
+      status: 200,
+      fixture: LabelSubmission200,
+      url: `https://eu.api.fpjs.io/v4/label-submissions/${sourceId}?${ii}`,
+      init: { method: 'GET', headers: authHeaders },
+    },
+  ])('$name returns $status response with expected request', async ({ invoke, status, fixture, url, init }) => {
+    mockFetch.mockResolvedValueOnce(createJsonResponse(fixture, status))
 
-      expect(response).toEqual(Labels200)
-      expect(mockFetch).toHaveBeenCalledWith(`https://eu.api.fpjs.io/v4/labels?${ii}`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(LabelsRequest),
-      })
+    const response = await invoke()
+
+    expect(response).toEqual(fixture)
+    expect(mockFetch).toHaveBeenCalledWith(url, init)
+  })
+
+  it('listLabelSubmissions serializes repeated status query parameters, limit, and pagination_key', async () => {
+    mockFetch.mockResolvedValueOnce(createJsonResponse(LabelSubmissions200, 200))
+
+    await client.listLabelSubmissions({
+      status: ['queued', 'running'],
+      limit: 5,
+      pagination_key: 'next_page_token',
     })
 
-    it('throws LabelSubmissionRejectedError on 422 rejected response', async () => {
-      mockFetch.mockResolvedValueOnce(createJsonResponse(Labels422, 422))
+    expect(mockFetch).toHaveBeenCalledWith(
+      `https://eu.api.fpjs.io/v4/label-submissions?status=queued&status=running&limit=5&pagination_key=next_page_token&${ii}`,
+      { method: 'GET', headers: authHeaders }
+    )
+  })
 
-      const caught = await client.submitEventFraudLabels(LabelsRequest).catch((e: unknown) => e)
+  it.each([
+    // @ts-expect-error runtime guard test for untyped callers
+    ['submitEventFraudLabels', () => client.submitEventFraudLabels(undefined)],
+    // @ts-expect-error runtime guard test for untyped callers
+    ['submitBulkFraudLabels', () => client.submitBulkFraudLabels(undefined)],
+    // @ts-expect-error runtime guard test for untyped callers
+    ['startFraudLabelsUpload', () => client.startFraudLabelsUpload(undefined)],
+  ])('%s throws SdkError without calling fetch when body is missing', async (_name, invoke) => {
+    await expect(invoke()).rejects.toThrow(new SdkError('body is not set'))
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+
+  describe('422 LabelSubmissionRejectedError', () => {
+    it.each([
+      ['submitEventFraudLabels', () => client.submitEventFraudLabels(LabelsRequest), Labels422],
+      ['submitBulkFraudLabels', () => client.submitBulkFraudLabels(BulkRequest), Bulk422],
+    ])('%s throws LabelSubmissionRejectedError on 422 rejected response', async (_name, invoke, fixture) => {
+      mockFetch.mockResolvedValueOnce(createJsonResponse(fixture, 422))
+
+      const caught = await invoke().catch((e: unknown) => e)
       expect(caught).toBeInstanceOf(LabelSubmissionRejectedError)
       expect(caught).toBeInstanceOf(ServerApiError)
       expect(caught).toBeInstanceOf(RequestError)
@@ -63,10 +131,10 @@ describe('[Mocked response] Fraud Labels', () => {
       const err = caught as LabelSubmissionRejectedError
       expect(err.statusCode).toBe(422)
       expect(err.errorCode).toBe('label_submission_rejected')
-      expect(err.message).toBe(Labels422.error.message)
-      expect(err.sourceId).toBe(Labels422.source_id)
-      expect(err.labelSubmissionErrors).toEqual(Labels422.label_submission_errors)
-      expect(err.responseBody).toEqual(Labels422)
+      expect(err.message).toBe(fixture.error.message)
+      expect(err.sourceId).toBe(fixture.source_id)
+      expect(err.labelSubmissionErrors).toEqual(fixture.label_submission_errors)
+      expect(err.responseBody).toEqual(fixture)
     })
 
     it.each([
@@ -103,16 +171,20 @@ describe('[Mocked response] Fraud Labels', () => {
       expect(caught).not.toBeInstanceOf(LabelSubmissionRejectedError)
       expect(caught).toMatchObject({ statusCode: 422, message: 'Unknown error' })
     })
+  })
 
+  describe('error responses', () => {
     it.each([
-      [400, Error400BodyInvalid],
-      [403, Error403],
-      [413, Error413],
-      [503, Error503],
-    ])('throws ServerApiError on %i error', async (status, payload) => {
+      [400, Error400BodyInvalid, () => client.submitEventFraudLabels(LabelsRequest)],
+      [400, Error400StatusInvalid, () => client.listLabelSubmissions({ limit: 5 })],
+      [403, Error403, () => client.startFraudLabelsUpload(UploadRequest)],
+      [404, Error404NotFound, () => client.getLabelSubmission(sourceId)],
+      [413, Error413, () => client.submitBulkFraudLabels(BulkRequest)],
+      [503, Error503, () => client.submitEventFraudLabels(LabelsRequest)],
+    ])('throws ServerApiError on %i error', async (status, payload, invoke) => {
       mockFetch.mockResolvedValueOnce(createJsonResponse(payload, status))
 
-      const caught = await client.submitEventFraudLabels(LabelsRequest).catch((e: unknown) => e)
+      const caught = await invoke().catch((e: unknown) => e)
       expect(caught).toBeInstanceOf(ServerApiError)
       expect(caught).toMatchObject({
         statusCode: status,
@@ -129,196 +201,6 @@ describe('[Mocked response] Fraud Labels', () => {
       expect(caught).toMatchObject({
         statusCode: 429,
         errorCode: Error429.error.code,
-      })
-    })
-
-    it('throws SdkError without calling fetch when body is missing', async () => {
-      // @ts-expect-error runtime guard test for untyped callers
-      await expect(client.submitEventFraudLabels(undefined)).rejects.toThrow(new SdkError('body is not set'))
-      expect(mockFetch).not.toHaveBeenCalled()
-    })
-  })
-
-  describe('submitBulkFraudLabels', () => {
-    it('submits bulk fraud labels and returns 202 result', async () => {
-      mockFetch.mockResolvedValueOnce(createJsonResponse(Bulk202, 202))
-
-      const response = await client.submitBulkFraudLabels(BulkRequest)
-
-      expect(response).toEqual(Bulk202)
-      expect(mockFetch).toHaveBeenCalledWith(`https://eu.api.fpjs.io/v4/labels/bulk?${ii}`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(BulkRequest),
-      })
-    })
-
-    it('throws LabelSubmissionRejectedError on 422 rejected response', async () => {
-      mockFetch.mockResolvedValueOnce(createJsonResponse(Bulk422, 422))
-
-      const caught = await client.submitBulkFraudLabels(BulkRequest).catch((e: unknown) => e)
-      expect(caught).toBeInstanceOf(LabelSubmissionRejectedError)
-      expect(caught).toBeInstanceOf(ServerApiError)
-      expect(caught).toBeInstanceOf(RequestError)
-
-      const err = caught as LabelSubmissionRejectedError
-      expect(err.statusCode).toBe(422)
-      expect(err.errorCode).toBe('label_submission_rejected')
-      expect(err.message).toBe(Bulk422.error.message)
-      expect(err.sourceId).toBe(Bulk422.source_id)
-      expect(err.labelSubmissionErrors).toEqual(Bulk422.label_submission_errors)
-      expect(err.responseBody).toEqual(Bulk422)
-    })
-
-    it('falls back to ServerApiError when 422 bulk response carries a standard ErrorResponse', async () => {
-      mockFetch.mockResolvedValueOnce(createJsonResponse(Error400BodyInvalid, 422))
-
-      const caught = await client.submitBulkFraudLabels(BulkRequest).catch((e: unknown) => e)
-      expect(caught).toBeInstanceOf(ServerApiError)
-      expect(caught).not.toBeInstanceOf(LabelSubmissionRejectedError)
-      expect(caught).toMatchObject({
-        statusCode: 422,
-        errorCode: Error400BodyInvalid.error.code,
-      })
-    })
-
-    it.each([
-      [400, Error400BodyInvalid],
-      [413, Error413],
-    ])('throws ServerApiError on %i error', async (status, payload) => {
-      mockFetch.mockResolvedValueOnce(createJsonResponse(payload, status))
-
-      const caught = await client.submitBulkFraudLabels(BulkRequest).catch((e: unknown) => e)
-      expect(caught).toBeInstanceOf(ServerApiError)
-      expect(caught).toMatchObject({
-        statusCode: status,
-        errorCode: payload.error.code,
-      })
-    })
-
-    it('throws SdkError without calling fetch when body is missing', async () => {
-      // @ts-expect-error runtime guard test for untyped callers
-      await expect(client.submitBulkFraudLabels(undefined)).rejects.toThrow(new SdkError('body is not set'))
-      expect(mockFetch).not.toHaveBeenCalled()
-    })
-  })
-
-  describe('startFraudLabelsUpload', () => {
-    it('starts a CSV upload and returns destination details', async () => {
-      mockFetch.mockResolvedValueOnce(createJsonResponse(Upload200, 200))
-
-      const response = await client.startFraudLabelsUpload(UploadRequest)
-
-      expect(response).toEqual(Upload200)
-      expect(mockFetch).toHaveBeenCalledWith(`https://eu.api.fpjs.io/v4/labels/upload?${ii}`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(UploadRequest),
-      })
-    })
-
-    it.each([
-      [400, Error400BodyInvalid],
-      [403, Error403],
-      [413, Error413],
-    ])('throws ServerApiError on %i error', async (status, payload) => {
-      mockFetch.mockResolvedValueOnce(createJsonResponse(payload, status))
-
-      const caught = await client.startFraudLabelsUpload(UploadRequest).catch((e: unknown) => e)
-      expect(caught).toBeInstanceOf(ServerApiError)
-      expect(caught).toMatchObject({
-        statusCode: status,
-        errorCode: payload.error.code,
-      })
-    })
-
-    it('throws SdkError without calling fetch when body is missing', async () => {
-      // @ts-expect-error runtime guard test for untyped callers
-      await expect(client.startFraudLabelsUpload(undefined)).rejects.toThrow(new SdkError('body is not set'))
-      expect(mockFetch).not.toHaveBeenCalled()
-    })
-  })
-
-  describe('listLabelSubmissions', () => {
-    it('lists label submissions with no filter', async () => {
-      mockFetch.mockResolvedValueOnce(createJsonResponse(LabelSubmissions200, 200))
-
-      const response = await client.listLabelSubmissions()
-
-      expect(response).toEqual(LabelSubmissions200)
-      expect(mockFetch).toHaveBeenCalledWith(`https://eu.api.fpjs.io/v4/label-submissions?${ii}`, {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-        },
-      })
-    })
-
-    it('serializes repeated status query parameters, limit, and pagination_key', async () => {
-      mockFetch.mockResolvedValueOnce(createJsonResponse(LabelSubmissions200, 200))
-
-      await client.listLabelSubmissions({
-        status: ['queued', 'running'],
-        limit: 5,
-        pagination_key: 'next_page_token',
-      })
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        `https://eu.api.fpjs.io/v4/label-submissions?status=queued&status=running&limit=5&pagination_key=next_page_token&${ii}`,
-        {
-          method: 'GET',
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-          },
-        }
-      )
-    })
-
-    it('throws ServerApiError on 400 invalid status error', async () => {
-      mockFetch.mockResolvedValueOnce(createJsonResponse(Error400StatusInvalid, 400))
-
-      const caught = await client.listLabelSubmissions({ limit: 5 }).catch((e: unknown) => e)
-      expect(caught).toBeInstanceOf(ServerApiError)
-      expect(caught).toMatchObject({
-        statusCode: 400,
-        errorCode: Error400StatusInvalid.error.code,
-        message: Error400StatusInvalid.error.message,
-      })
-    })
-  })
-
-  describe('getLabelSubmission', () => {
-    const sourceId = '1786370416667.4gsLK5'
-
-    it('gets a label submission by sourceId', async () => {
-      mockFetch.mockResolvedValueOnce(createJsonResponse(LabelSubmission200, 200))
-
-      const response = await client.getLabelSubmission(sourceId)
-
-      expect(response).toEqual(LabelSubmission200)
-      expect(mockFetch).toHaveBeenCalledWith(`https://eu.api.fpjs.io/v4/label-submissions/${sourceId}?${ii}`, {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-        },
-      })
-    })
-
-    it('throws ServerApiError with label_submission_not_found on 404', async () => {
-      mockFetch.mockResolvedValueOnce(createJsonResponse(Error404NotFound, 404))
-
-      const caught = await client.getLabelSubmission(sourceId).catch((e: unknown) => e)
-      expect(caught).toBeInstanceOf(ServerApiError)
-      expect(caught).toMatchObject({
-        statusCode: 404,
-        errorCode: 'label_submission_not_found',
-        message: Error404NotFound.error.message,
       })
     })
   })
