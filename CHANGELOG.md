@@ -1,5 +1,11 @@
 # Fingerprint Server API Node.js SDK
 
+## 7.12.1
+
+### Patch Changes
+
+- Re-publish `7.12.0` changes under the npm `latest` dist-tag ([79ccd5b](https://github.com/fingerprintjs/node-sdk/commit/79ccd5bbdddf6ebd02a345914d8140bff510ff04))
+
 ## 7.12.0
 
 ### Minor Changes
