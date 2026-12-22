@@ -7,7 +7,7 @@
 - **events**: Add `ruleset_updated_at` to `EventRuleAction` ([d861ad6](https://github.com/fingerprintjs/node-sdk/commit/d861ad6bd21537078ff1905efe9cd92c4730acd2))
 - **labels**: Add Fraud Labels endpoints (`submitEventFraudLabels`, `submitBulkFraudLabels`, `startFraudLabelsUpload`, `listLabelSubmissions`, `getLabelSubmission`) and `LabelSubmissionRejectedError` ([39b1d46](https://github.com/fingerprintjs/node-sdk/commit/39b1d46ca4eb633042aed121ea0709108ab06fa6))
 - **events**: Add `category`, `version`, and `threshold` fields to `Labels` smart signal items ([9e381af](https://github.com/fingerprintjs/node-sdk/commit/9e381af264ed08814d9eadafbb2494b830bea05d))
-- Add `vpn_origin_country_confidence` to `EventDevice` (browser events only) ([d861ad6](https://github.com/fingerprintjs/node-sdk/commit/d861ad6bd21537078ff1905efe9cd92c4730acd2))
+- **events**: Add `vpn_origin_country_confidence` to `Event` (browser events only) ([d861ad6](https://github.com/fingerprintjs/node-sdk/commit/d861ad6bd21537078ff1905efe9cd92c4730acd2))
 
 ### Patch Changes
 
