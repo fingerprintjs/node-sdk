@@ -310,7 +310,11 @@ export class FingerprintServerApiClient implements FingerprintApi {
 
     if (options.body !== undefined) {
       builtInHeaders['Content-Type'] = 'application/json'
-      requestInit.body = JSON.stringify(options.body)
+      try {
+        requestInit.body = JSON.stringify(options.body)
+      } catch (e) {
+        throw new SdkError('Failed to serialize request body', undefined, e instanceof Error ? e : undefined)
+      }
     }
 
     requestInit.headers = mergeHeaders(builtInHeaders, this.defaultHeaders)
