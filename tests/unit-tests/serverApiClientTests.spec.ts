@@ -209,6 +209,19 @@ describe('ServerApiClient', () => {
     await expect(client.getEvent(undefined as unknown as string)).rejects.toThrow(new SdkError('eventId is not set'))
   })
 
+  it.each(['circular reference', 'bigint'])('wraps a %s in event tags before fetching', async (kind) => {
+    const mockFetch = vi.fn()
+    const client = new FingerprintServerApiClient({ apiKey: 'test', fetch: mockFetch })
+    const tags: Record<string, unknown> = {}
+    tags.value = kind === 'bigint' ? 1n : tags
+
+    const result = client.updateEvent('eventId', { tags })
+
+    await expect(result).rejects.toBeInstanceOf(SdkError)
+    await expect(result).rejects.toMatchObject({ cause: expect.any(TypeError), response: undefined })
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+
   it('should throw error when using updateEvent if body or eventId is empty', async () => {
     const client = new FingerprintServerApiClient({
       apiKey: 'test',
