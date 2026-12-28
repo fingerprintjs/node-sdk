@@ -113,16 +113,6 @@ client
   .then((events) => {
     console.log(events)
   })
-
-// Submit Fraud Labels for an event
-client
-  .submitEventFraudLabels({
-    event_id: '<eventId>',
-    labels: [{ label: 'payment_fraud', state: true }],
-  })
-  .then((result) => {
-    console.log(result.status)
-  })
 ```
 
 See the [Examples](./example) folder for more detailed examples.
@@ -185,6 +175,47 @@ Customers on the Enterprise plan can enable [Webhook signatures](https://docs.fi
 This SDK provides a utility method for verifying the HMAC signature of the incoming webhook request.
 
 To learn more, see [example/validateWebhookSignature.mjs](example/validateWebhookSignature.mjs) or read the [API Reference](https://fingerprintjs.github.io/node-sdk/functions/isValidWebhookSignature.html).
+
+### Fraud Labels
+
+Use `submitEventFraudLabels` to apply or remove Fraud Labels on a single event. The event must be no more than 30 days old.
+
+```ts
+import { FingerprintServerApiClient, LabelSubmissionRejectedError, Region } from '@fingerprint/node-sdk'
+
+const client = new FingerprintServerApiClient({
+  apiKey: '<SECRET_API_KEY>',
+  region: Region.Global,
+})
+
+try {
+  const result = await client.submitEventFraudLabels({
+    event_id: '<eventId>',
+    labels: [
+      { label: 'payment_fraud', state: true },
+      { label: 'non_fraud', state: false },
+    ],
+  })
+  // `applied` if the labels were stored, `unchanged` if the event already had them
+  console.log(`Submission ${result.source_id}: ${result.status}`)
+} catch (error) {
+  if (error instanceof LabelSubmissionRejectedError) {
+    // 422: nothing was stored, the reasons are keyed by event ID
+    for (const [eventId, reasons] of Object.entries(error.labelSubmissionErrors)) {
+      for (const { code, message } of reasons) {
+        console.log(`Rejected ${eventId}: ${code} - ${message}`)
+      }
+    }
+  } else {
+    console.log('unknown error: ', error)
+  }
+}
+```
+
+To label many events at once, or events that are more than 30 days old, use `submitBulkFraudLabels` or upload a CSV file with `startFraudLabelsUpload`. Both are processed asynchronously. Track their progress with `getLabelSubmission` or list past submissions with `listLabelSubmissions`. To learn more, see [example/submitEventFraudLabels.mjs](./example/submitEventFraudLabels.mjs) or read the [API Reference](https://fingerprintjs.github.io/node-sdk/classes/FingerprintServerApiClient.html#submitbulkfraudlabels).
+
+> **Warning**
+> The Fraud Labels API is exclusively supported for customers on the Enterprise Plan. If you do not have this feature enabled on your subscription, a 403 with the `feature_not_enabled` error code is returned.
 
 ### Sealed results
 
