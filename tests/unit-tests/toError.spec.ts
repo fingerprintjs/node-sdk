@@ -27,4 +27,12 @@ describe('toError', () => {
       message: '{"code":"test_error"}',
     })
   })
+
+  it('falls back to an Error when a value cannot be converted to a string', () => {
+    expect(toError(Object.create(null))).toBeInstanceOf(Error)
+  })
+
+  it('falls back to an Error when a property cannot be serialized as JSON', () => {
+    expect(toError({ code: BigInt(1) })).toBeInstanceOf(Error)
+  })
 })
