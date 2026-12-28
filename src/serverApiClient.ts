@@ -438,7 +438,8 @@ export class FingerprintServerApiClient implements FingerprintApi {
       }
 
       const contentType = response.headers.get('content-type') ?? ''
-      if (!contentType.includes('application/json')) {
+      const mediaType = contentType.split(';', 1)[0].trim().toLowerCase()
+      if (mediaType !== 'application/json') {
         throw new SdkError('Expected JSON response but received non-JSON content type', response)
       }
 

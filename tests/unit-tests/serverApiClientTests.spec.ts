@@ -345,6 +345,25 @@ describe('ServerApiClient', () => {
     await expect(client.getEvent('<event>')).rejects.toBeInstanceOf(SdkError)
   })
 
+  it('accepts a mixed-case JSON media type with parameters', async () => {
+    const body = { event_id: 'event123' }
+    const response = new Response(JSON.stringify(body), {
+      headers: { 'content-type': 'Application/JSON; charset=utf-8' },
+    })
+    const client = new FingerprintServerApiClient({ fetch: vi.fn().mockResolvedValue(response), apiKey: 'test' })
+
+    await expect(client.getEvent('event123')).resolves.toEqual(body)
+  })
+
+  it('rejects a non-JSON media type with application/json in a parameter', async () => {
+    const response = new Response('{}', { headers: { 'content-type': 'text/plain; note="application/json"' } })
+    const client = new FingerprintServerApiClient({ fetch: vi.fn().mockResolvedValue(response), apiKey: 'test' })
+
+    await expect(client.getEvent('event123')).rejects.toThrow(
+      'Expected JSON response but received non-JSON content type'
+    )
+  })
+
   it('should throw error when the response has incorrect content type', async () => {
     const mockFetch = vi
       .fn()
